@@ -27,7 +27,7 @@ public partial class MainWindow
     public bool IsCherryTheme => _launcherAppearance.Theme == "cherry";
     public bool IsAmethystTheme => _launcherAppearance.Theme == "amethyst";
     public bool ReduceMotion => _launcherAppearance.ReduceMotion;
-    private bool AnimatePages => !ReduceMotion && SystemParameters.ClientAreaAnimation;
+    private bool AnimatePages => MotionSettings.Current.IsEnabled;
 
     public BitmapSource? VersionCover => _versionCover;
     public BitmapSource? SaveCover => _saveCover;
@@ -69,6 +69,7 @@ public partial class MainWindow
             else
                 ClearThemeReveal();
             _launcherAppearance = appearance;
+            MotionSettings.Current.SetReduceMotion(ReduceMotion);
             if (themeChanged)
             {
                 ApplyLauncherTheme();
@@ -164,14 +165,14 @@ public partial class MainWindow
     {
         var request = save ? ++_saveCoverRequest : ++_versionCoverRequest;
         var path = GetCoverPath(save);
-        SetCover(save, null);
-        if (path is null) return;
+        if (path is null) { SetCover(save, null); return; }
         var image = await Task.Run(() => LauncherAppearanceStore.LoadCover(path));
         if (!_closing && request == (save ? _saveCoverRequest : _versionCoverRequest)) SetCover(save, image);
     }
 
     private void SetCover(bool save, BitmapSource? image)
     {
+        var snapshot = CaptureCoverFrame(save);
         if (save)
         {
             _saveCover = image;
@@ -182,6 +183,7 @@ public partial class MainWindow
             _versionCover = image;
             Notify(nameof(VersionCover), nameof(HasVersionCover));
         }
+        FadeCoverFrame(save, snapshot);
     }
 
     private void HomeCover_MouseDown(object sender, MouseButtonEventArgs e)

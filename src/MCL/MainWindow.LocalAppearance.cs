@@ -109,13 +109,14 @@ public partial class MainWindow
 
     private void SetCharacterView(double yaw)
     {
-        CharacterYaw.Angle = yaw;
-        CharacterPitch.Angle = 8;
+        TurnCharacter(yaw);
     }
 
     private void CharacterPreview_MouseDown(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement stage || !stage.CaptureMouse()) return;
+        StopCharacterMotion();
+        _characterDragTime = System.Diagnostics.Stopwatch.GetTimestamp();
         _appearanceDragPoint = e.GetPosition(stage);
         e.Handled = true;
     }
@@ -125,6 +126,10 @@ public partial class MainWindow
         if (sender is not FrameworkElement { IsMouseCaptured: true } stage) return;
         var point = e.GetPosition(stage);
         var delta = point - _appearanceDragPoint;
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        var elapsed = (now - _characterDragTime) / (double)System.Diagnostics.Stopwatch.Frequency;
+        if (elapsed > 0.001) _characterVelocity = Math.Clamp(delta.X * 1.1 / elapsed, -900, 900) * 0.65 + _characterVelocity * 0.35;
+        _characterDragTime = now;
         CharacterYaw.Angle = (CharacterYaw.Angle + delta.X * 1.1) % 360;
         CharacterPitch.Angle = Math.Clamp(CharacterPitch.Angle - delta.Y * 0.55, -42, 42);
         _appearanceDragPoint = point;
@@ -132,7 +137,7 @@ public partial class MainWindow
 
     private void CharacterPreview_MouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement { IsMouseCaptured: true } stage) stage.ReleaseMouseCapture();
+        if (sender is FrameworkElement { IsMouseCaptured: true } stage) { stage.ReleaseMouseCapture(); BeginCharacterInertia(); }
     }
 
     private static BitmapSource CreateLocalAvatar(BitmapSource skin)

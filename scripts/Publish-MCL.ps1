@@ -68,7 +68,7 @@ try {
 } finally { Pop-Location }
 $licenses = Join-Path $OutputDirectory 'licenses'
 New-Item -ItemType Directory -Path $licenses -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $root 'licenses/cloudflared-LICENSE.txt') -Destination $licenses
+Copy-Item -LiteralPath (Join-Path $root 'licenses/cloudflared-LICENSE.txt'), (Join-Path $root 'licenses/Tomlyn-LICENSE.txt') -Destination $licenses
 
 if ($publishDefault) {
     $shortcutPath = Join-Path $root '启动 MCL.lnk'

@@ -1,6 +1,7 @@
 <Window x:Class="MCL.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MCL"
         Title="MCL" Icon="Assets/mcl.ico" AutomationProperties.Name="MCL"
         Width="1180" Height="820" MinWidth="1020" MinHeight="720"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource BackgroundBrush}"
@@ -73,6 +74,7 @@
             </Setter>
         </Style>
         <Style x:Key="NavigationButton" TargetType="RadioButton">
+            <Setter Property="local:ControlMotion.Kind" Value="Hover" />
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Margin" Value="0,0,0,4" />
@@ -81,6 +83,7 @@
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
                 <Grid>
                     <Border x:Name="NavBorder" Background="Transparent" CornerRadius="10" />
+                    <Border x:Name="HoverLayer" Background="{DynamicResource HoverBrush}" CornerRadius="10" Opacity="0" IsHitTestVisible="False" />
                     <Border x:Name="NavMarker" Width="3" VerticalAlignment="Stretch" Margin="0,10,0,10" HorizontalAlignment="Left"
                             CornerRadius="1.5" Background="{DynamicResource AccentBrush}" Visibility="Collapsed" />
                     <StackPanel Orientation="Horizontal" Margin="14,10,9,10">
@@ -91,12 +94,12 @@
                 </Grid>
                 <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter TargetName="NavBorder" Property="Background" Value="{DynamicResource HoverBrush}" />
+
                         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
                     </Trigger>
                     <Trigger Property="IsChecked" Value="True">
                         <Setter TargetName="NavBorder" Property="Background" Value="{DynamicResource SoftAccentBrush}" />
-                        <Setter TargetName="NavMarker" Property="Visibility" Value="Visible" />
+
                         <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
                     </Trigger>
                 </ControlTemplate.Triggers>
@@ -129,6 +132,7 @@
                                 <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource HeroBorderBrush}" />
                                 <Setter TargetName="SelectionMark" Property="Visibility" Value="Visible" />
                             </Trigger>
+                            <Trigger Property="Tag" Value="ConnectedTab"><Setter TargetName="SelectionMark" Property="Visibility" Value="Collapsed" /></Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                             </Trigger>
@@ -142,6 +146,7 @@
             </Setter>
         </Style>
         <Style x:Key="HomePicker" TargetType="ComboBox">
+            <Setter Property="local:ControlMotion.Kind" Value="Picker" />
             <Setter Property="IsEnabled" Value="{Binding CanInteract}" />
             <Setter Property="MaxDropDownHeight" Value="304" />
             <Setter Property="Padding" Value="13,7" />
@@ -200,7 +205,7 @@
                                     </ControlTemplate>
                                 </ToggleButton.Template>
                                 <DockPanel>
-                                    <Path DockPanel.Dock="Right" Data="M 0,0 L 5,5 10,0" Stroke="{DynamicResource AccentTextBrush}"
+                                    <Path x:Name="PickerArrow" DockPanel.Dock="Right" Data="M 0,0 L 5,5 10,0" Stroke="{DynamicResource AccentTextBrush}"
                                           StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                           VerticalAlignment="Center" Margin="13,0,0,0" />
                                     <TextBlock Text="{TemplateBinding Tag}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
@@ -209,7 +214,7 @@
                             </ToggleButton>
                             <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="5" AllowsTransparency="True" Focusable="False"
                                    IsOpen="{TemplateBinding IsDropDownOpen}">
-                                <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                <Border x:Name="PopupPanel" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                                         MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                                         Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource InputBorderBrush}"
                                         BorderThickness="1" CornerRadius="11" Padding="0,3" Margin="4,0,4,6">
@@ -307,7 +312,7 @@
                         <TextBlock Text="Java 版启动器" FontSize="10" Foreground="{DynamicResource MutedBrush}" />
                     </StackPanel>
                 </StackPanel>
-                <StackPanel Grid.Row="1">
+                <Grid x:Name="NavigationHost" Grid.Row="1" Loaded="NavigationHost_Loaded"><StackPanel>
                     <RadioButton x:Name="HomeNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Home" Checked="Navigation_Checked" Content="首页" CommandParameter="{StaticResource HomeIcon}" />
                     <RadioButton x:Name="VersionsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Versions" Checked="Navigation_Checked" Content="游戏版本" CommandParameter="{StaticResource VersionsIcon}" />
                     <RadioButton x:Name="DownloadsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Downloads" Checked="Navigation_Checked" Content="下载游戏" CommandParameter="{StaticResource DownloadIcon}" />
@@ -319,6 +324,13 @@
                     <RadioButton x:Name="LauncherSettingsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="LauncherSettings" Checked="Navigation_Checked" Content="启动器设置" CommandParameter="{StaticResource ThemeIcon}" />
                     <RadioButton x:Name="LogsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Logs" Checked="Navigation_Checked" Content="运行日志" CommandParameter="{StaticResource LogsIcon}" />
                 </StackPanel>
+                    <Border x:Name="ConnectedNavMarker" Width="3" Height="22" HorizontalAlignment="Left" VerticalAlignment="Top"
+                            CornerRadius="1.5" Background="{DynamicResource AccentBrush}" IsHitTestVisible="False">
+                        <Border.RenderTransform>
+                            <TransformGroup><ScaleTransform x:Name="NavStretch" /><TranslateTransform x:Name="NavSlide" /></TransformGroup>
+                        </Border.RenderTransform>
+                    </Border>
+                </Grid>
                 <StackPanel Grid.Row="3">
                     <Button Click="ShowAppearance_Click" HorizontalContentAlignment="Stretch" Padding="9,8"
                             Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
@@ -402,7 +414,7 @@
                             Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             Padding="12,6" ToolTip="点击跳转到当前任务或运行日志" AutomationProperties.Name="当前运行状态">
                         <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
+                            <Ellipse local:ControlMotion.Kind="Pulse" local:ControlMotion.Pulse="{Binding ActivityIsPulsing}" Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
                                 <Ellipse.Style>
                                     <Style TargetType="Ellipse">
                                         <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
@@ -418,7 +430,7 @@
                         </StackPanel>
                     </Button>
                 </Grid>
-                <ScrollViewer x:Name="PageScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
+                <ScrollViewer local:SmoothScroll.IsEnabled="True" x:Name="PageScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
                     <Grid x:Name="PageContent">
                         <Grid.RenderTransform><TranslateTransform x:Name="PageShift" /></Grid.RenderTransform>
                         <Grid x:Name="HomePage" Style="{StaticResource PagePanel}">
@@ -438,9 +450,10 @@
                                     </ContextMenu>
                                 </Border.ContextMenu>
                                 <Grid>
-                                    <Border CornerRadius="19" IsHitTestVisible="False">
-                                        <Border.Background><ImageBrush ImageSource="{Binding VersionCover}" Stretch="UniformToFill" /></Border.Background>
-                                    </Border>
+                                    <Grid x:Name="VersionCoverLayers" IsHitTestVisible="False">
+                                        <Border CornerRadius="19"><Border.Background><ImageBrush ImageSource="{Binding VersionCover}" Stretch="UniformToFill" /></Border.Background></Border>
+                                        <Border x:Name="PreviousVersionCover" CornerRadius="19" Opacity="0" />
+                                    </Grid>
                                     <Border CornerRadius="19" Padding="26,20" Background="{DynamicResource HomeCoverShade}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="56*" /><ColumnDefinition Width="44*" /></Grid.ColumnDefinitions>
@@ -485,10 +498,12 @@
                                     </ContextMenu>
                                 </Border.ContextMenu>
                                 <Grid>
-                                    <Border CornerRadius="15" IsHitTestVisible="False" Visibility="{Binding HasSaveCover, Converter={StaticResource BoolVisibility}}">
-                                        <Border.Background><ImageBrush ImageSource="{Binding SaveCover}" Stretch="UniformToFill" /></Border.Background>
-                                        <Border CornerRadius="15" Background="{DynamicResource SaveCoverShade}" />
-                                    </Border>
+                                    <Grid x:Name="SaveCoverLayers" IsHitTestVisible="False">
+                                        <Border CornerRadius="15"><Border.Background><ImageBrush ImageSource="{Binding SaveCover}" Stretch="UniformToFill" /></Border.Background></Border>
+                                        <Border x:Name="PreviousSaveCover" CornerRadius="15" Opacity="0" />
+                                    </Grid>
+                                    <Border CornerRadius="15" Background="{DynamicResource SaveCoverShade}" IsHitTestVisible="False"
+                                            Visibility="{Binding HasSaveCover, Converter={StaticResource BoolVisibility}}" />
                                     <StackPanel Margin="18,12">
                                         <DockPanel LastChildFill="False">
                                             <Button DockPanel.Dock="Right" Content="换封面" Style="{StaticResource CoverButton}" Click="PickSaveCover_Click"
@@ -658,7 +673,7 @@
                                             <TextBlock Text="已安装版本" FontSize="15" FontWeight="SemiBold" />
                                             <TextBlock Text="{Binding VersionCountLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                         </Grid>
-                                        <ListBox x:Name="VersionList" Grid.Row="1" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion, Mode=TwoWay}"
+                                        <ListBox local:SmoothScroll.IsEnabled="True" x:Name="VersionList" Grid.Row="1" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion, Mode=TwoWay}"
                                                  IsEnabled="{Binding CanInteract}" AutomationProperties.Name="已安装版本"
                                                  VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                                                  PreviewMouseWheel="VersionList_PreviewMouseWheel" PreviewMouseDown="VersionList_CancelWheelAnimation"
@@ -832,7 +847,7 @@
                                         </DockPanel>
                                     </StackPanel>
                                     <Grid Grid.Row="2" MinHeight="210">
-                                        <ListBox x:Name="RemoteVersionList" ItemsSource="{Binding AvailableVersions}" SelectedItem="{Binding SelectedRemoteVersion, Mode=TwoWay}" SelectionChanged="RemoteVersion_SelectionChanged" IsEnabled="{Binding CanInteract}" MaxHeight="290"
+                                        <ListBox local:SmoothScroll.IsEnabled="True" x:Name="RemoteVersionList" ItemsSource="{Binding AvailableVersions}" SelectedItem="{Binding SelectedRemoteVersion, Mode=TwoWay}" SelectionChanged="RemoteVersion_SelectionChanged" IsEnabled="{Binding CanInteract}" MaxHeight="290"
                                                  VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
@@ -968,14 +983,18 @@
                         <Grid x:Name="MultiplayerPage" Style="{StaticResource PagePanel}">
                             <StackPanel>
                                 <Border Style="{StaticResource Card}" Padding="5" Margin="0,0,0,14">
-                                    <Grid IsEnabled="{Binding CanEditRelay}" KeyboardNavigation.DirectionalNavigation="Cycle">
+                                    <Grid x:Name="RoomTabs" IsEnabled="{Binding CanEditRelay}" KeyboardNavigation.DirectionalNavigation="Cycle" SizeChanged="RoomTabs_SizeChanged">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="6" /><ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <RadioButton x:Name="HostRoleButton" Content="创建房间" Style="{StaticResource RoomRoleTab}" GroupName="MultiplayerRole"
+                                        <RadioButton x:Name="HostRoleButton" Content="创建房间" Style="{StaticResource RoomRoleTab}" GroupName="MultiplayerRole" Tag="ConnectedTab"
                                                      IsChecked="{Binding ShowHostSetup, Mode=TwoWay}" />
-                                        <RadioButton x:Name="GuestRoleButton" Grid.Column="2" Content="加入房间" Style="{StaticResource RoomRoleTab}" GroupName="MultiplayerRole"
+                                        <RadioButton x:Name="GuestRoleButton" Grid.Column="2" Content="加入房间" Style="{StaticResource RoomRoleTab}" GroupName="MultiplayerRole" Tag="ConnectedTab"
                                                      IsChecked="{Binding ShowGuestSetup, Mode=TwoWay}" />
+                                        <Border x:Name="RoomTabMarker" Grid.ColumnSpan="3" Width="26" Height="3" CornerRadius="1.5"
+                                                HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,5" Background="{DynamicResource AccentBrush}" IsHitTestVisible="False">
+                                            <Border.RenderTransform><TranslateTransform x:Name="RoomTabSlide" /></Border.RenderTransform>
+                                        </Border>
                                     </Grid>
                                 </Border>
                                 <Grid x:Name="HostRoomCard" Visibility="{Binding ShowHostSetup, Converter={StaticResource BoolVisibility}}">
@@ -1456,7 +1475,7 @@
                                 <Button Content="打开日志文件夹" Margin="9,0,0,0" Click="OpenLogs_Click" />
                             </StackPanel>
                             <Border Grid.Row="1" Background="{DynamicResource LogBackgroundBrush}" CornerRadius="14" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="14">
-                                <ListBox x:Name="LogList" ItemsSource="{Binding Logs}" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True">
+                                <ListBox VirtualizingPanel.ScrollUnit="Pixel" local:SmoothScroll.IsEnabled="True" x:Name="LogList" ItemsSource="{Binding Logs}" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True">
                                     <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter Margin="0,3.5" /></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
                                     <ListBox.ItemTemplate><DataTemplate><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="70" /><ColumnDefinition Width="55" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><TextBlock Text="{Binding TimeText}" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" /><TextBlock Grid.Column="1" Text="{Binding Level}" FontFamily="Consolas" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" /><TextBlock Grid.Column="2" Text="{Binding Message}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource LogTextBrush}" /></Grid></DataTemplate></ListBox.ItemTemplate>
                                 </ListBox>

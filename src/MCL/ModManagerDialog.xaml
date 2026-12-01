@@ -1,6 +1,6 @@
 <Window x:Class="MCL.ModManagerDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:MCL"
         Title="管理模组" Width="660" Height="530" MinWidth="420" MinHeight="330"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextBrush}"
@@ -16,7 +16,7 @@
             <TextBox x:Name="Query" AutomationProperties.LabeledBy="{Binding ElementName=SearchLabel}" TextChanged="Query_Changed" />
         </DockPanel>
         <Grid Grid.Row="2">
-            <ListBox x:Name="ModList" AutomationProperties.Name="整合包模组" VirtualizingPanel.ScrollUnit="Pixel"
+            <ListBox local:SmoothScroll.IsEnabled="True" x:Name="ModList" AutomationProperties.Name="整合包模组" VirtualizingPanel.ScrollUnit="Pixel"
                      VirtualizingPanel.VirtualizationMode="Recycling">
                 <ListBox.ItemTemplate>
                     <DataTemplate>

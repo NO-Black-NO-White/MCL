@@ -45,6 +45,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _store = new SettingsStore(dataDirectory);
         _appearanceStore = new LauncherAppearanceStore(_store.DataDirectory);
         _launcherAppearance = _appearanceStore.Load();
+        MotionSettings.Current.SetReduceMotion(ReduceMotion);
         ApplyLauncherTheme();
         _log = new LogService(_store.DataDirectory);
         _log.EntryAdded += OnLogEntry;
@@ -70,6 +71,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         LoadOnlineProfile(settings.MicrosoftClientId);
         _savedPreferences = CaptureSettings().PreferenceSnapshot();
         InitializeComponent();
+        InitializeMotion();
         UpdateCharacterPreview();
         DataContext = this;
         HomeNav.IsChecked = true;
@@ -205,7 +207,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void Navigate(string page)
     {
         var changed = _currentPage != page;
+        _pageDirection = Array.IndexOf(NavigationOrder, page) >= Array.IndexOf(NavigationOrder, _currentPage) ? 1 : -1;
         _currentPage = page;
+        MoveNavigationMarker();
         NotifyLaunchProblem();
         HomePage.Visibility = page == "Home" ? Visibility.Visible : Visibility.Collapsed;
         VersionsPage.Visibility = page == "Versions" ? Visibility.Visible : Visibility.Collapsed;
@@ -223,6 +227,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (changed)
         {
             ClearThemeReveal();
+            ClearCoverTransitions();
+            CancelCopyFeedback();
+            StopCharacterMotion();
+            SmoothScroll.Stop(PageScroll);
             PageScroll.ScrollToTop();
             AnimatePage();
             RevealSelectedVersion();
@@ -234,18 +242,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void AnimatePage()
     {
         if (!IsLoaded || _offlinePreview || !AnimatePages) return;
-        var duration = TimeSpan.FromMilliseconds(210);
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(220);
+        var ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
         PageContent.BeginAnimation(OpacityProperty, new DoubleAnimation(0.58, 1, duration)
         {
             EasingFunction = ease,
             FillBehavior = FillBehavior.Stop
-        });
-        PageShift.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new DoubleAnimation(8, 0, duration)
+        }, HandoffBehavior.SnapshotAndReplace);
+        PageShift.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new DoubleAnimation(_pageDirection * 10, 0, duration)
         {
             EasingFunction = ease,
             FillBehavior = FillBehavior.Stop
-        });
+        }, HandoffBehavior.SnapshotAndReplace);
     }
 
     private void ShowVersions_Click(object sender, RoutedEventArgs e) => VersionsNav.IsChecked = true;
@@ -411,7 +419,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void CopyLogs_Click(object sender, RoutedEventArgs e)
     {
-        try { Clipboard.SetText(string.Join(Environment.NewLine, Logs.Select(entry => entry.ToString()))); StatusMessage = "日志已复制。"; }
+        try { Clipboard.SetText(string.Join(Environment.NewLine, Logs.Select(entry => entry.ToString()))); StatusMessage = "日志已复制。"; ShowCopyFeedback(sender); }
         catch (Exception ex) { ReportError("复制失败", ex); }
     }
 
@@ -491,6 +499,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
         }
         _closing = true;
+        MotionSettings.Current.Changed -= MotionPolicyChanged;
+        CancelCopyFeedback();
+        StopCharacterMotion();
+        ClearCoverTransitions();
         ClearThemeReveal();
         _installCancellation?.Cancel();
         _previewCancellation?.Cancel();

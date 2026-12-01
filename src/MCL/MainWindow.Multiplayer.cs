@@ -65,6 +65,7 @@ public partial class MainWindow
             Notify(nameof(ShowGuestSetup));
             MultiplayerStatus = "";
             MultiplayerStage = "";
+            UpdateRoomMotion();
         }
     }
     public bool ShowGuestSetup
@@ -76,6 +77,7 @@ public partial class MainWindow
             Notify(nameof(ShowGuestSetup));
             MultiplayerStatus = "";
             MultiplayerStage = "";
+            UpdateRoomMotion();
         }
     }
     public bool UseSharedRelay
@@ -133,6 +135,7 @@ public partial class MainWindow
             var report = diagnostic.Format(AppVersionText);
             if (RoomLatencyDiagnostic is { Length: > 0 } latency) report += Environment.NewLine + Environment.NewLine + latency;
             Clipboard.SetText(report);
+            ShowCopyFeedback(sender);
             StatusMessage = "已复制联机诊断。";
         }
         catch (COMException) { StatusMessage = "剪贴板暂时不可用，请重试。"; }
@@ -545,6 +548,7 @@ public partial class MainWindow
         try
         {
             Clipboard.SetText(RoomCode);
+            ShowCopyFeedback(sender);
             MultiplayerStatus = UseIpv6Direct ? "已复制 IPv6 邀请码，其中包含你的 IPv6 地址，请只发给好友。"
                 : "已复制邀请码，可以粘贴发给好友。";
         }
