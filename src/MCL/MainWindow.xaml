@@ -760,6 +760,8 @@
                                                         <Button Content="打开版本文件夹" Style="{StaticResource VersionActionButton}" Click="OpenVersionFolder_Click" IsEnabled="{Binding CanOpenVersionFolder}" />
                                                         <Button Content="检查并修复游戏" Style="{StaticResource VersionActionButton}" Click="RepairVersion_Click" IsEnabled="{Binding CanRepairVersion}"
                                                                 ToolTip="检查官方客户端、依赖、资源和日志配置，只补齐缺失或损坏的官方文件。" ToolTipService.ShowOnDisabled="True" />
+                                                        <Button Content="管理模组" Style="{StaticResource VersionActionButton}" Click="ManageMods_Click" IsEnabled="{Binding CanInteract}"
+                                                                Visibility="{Binding ManagedVersionHasModsLoader, Converter={StaticResource BoolVisibility}}" />
                                                         <Button Content="导出整合包" Style="{StaticResource VersionActionButton}" Click="ExportModpack_Click" IsEnabled="{Binding CanShareModpack}"
                                                                 Visibility="{Binding ManagedVersionIsModpack, Converter={StaticResource BoolVisibility}}"
                                                                 ToolTip="分享包包含模组、配置和资源包。请在发送前检查打包内容。" />

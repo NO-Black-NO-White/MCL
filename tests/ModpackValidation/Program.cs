@@ -62,6 +62,7 @@ Check(File.Exists(Path.Combine(installedGame, "mods", "fixture.jar"))
     && File.Exists(Path.Combine(installedGame, "shaderpacks", "light.zip"))
     && File.Exists(Path.Combine(installedGame, "config", "sample.txt")), "CurseForge installs verified files and bundled settings without credentials");
 var sourceVersion = (await new VersionCatalog().ScanAsync(curseGame)).Single(version => version.Id == installed.InstanceId);
+InstalledModsValidation.Run(root);
 var savePath = Path.Combine(Directory.CreateDirectory(Path.Combine(installedGame, "saves", "TestWorld")).FullName, "level.dat");
 await File.WriteAllTextAsync(savePath, "backup state");
 await File.WriteAllTextAsync(Path.Combine(installedGame, "options.txt"), "local preferences");

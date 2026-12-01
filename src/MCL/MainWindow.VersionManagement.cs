@@ -26,6 +26,7 @@ public partial class MainWindow
     public string ManagedVersionLoader => SelectedVersion?.ModpackLoader ?? SelectedVersion?.Kind ?? "";
     public bool ManagedVersionNeedsAttention => SelectedVersion is { IsValid: false };
     public bool ManagedVersionIsModpack => SelectedVersion?.ModpackName is not null;
+    public bool ManagedVersionHasModsLoader => SelectedVersion is { IsValid: true, ModpackName: not null, ModpackLoader: not null };
     public string SaveScopeHint => ManagedVersionIsModpack
         ? "仅备份和恢复这个整合包的存档。"
         : "此游戏文件夹下的原版共用同一个存档目录。";
@@ -38,7 +39,7 @@ public partial class MainWindow
     private void NotifyVersionManagement()
     {
         Notify(nameof(CanOpenVersionFolder), nameof(CanDeleteVersion), nameof(CanManageSaves), nameof(CanShareModpack), nameof(ManagedVersionTitle), nameof(ManagedVersionPath),
-            nameof(CanRepairVersion),
+            nameof(CanRepairVersion), nameof(ManagedVersionHasModsLoader),
             nameof(ManagedMinecraftVersion), nameof(ManagedVersionArtwork), nameof(ManagedVersionLoader), nameof(ManagedVersionHasPackVersion),
             nameof(ManagedVersionNeedsAttention), nameof(ManagedVersionIsModpack), nameof(SaveScopeHint), nameof(VersionManagementHint));
         if (VersionManagementCard is not null) VersionManagementCard.Visibility = SelectedVersion is null ? Visibility.Collapsed : Visibility.Visible;
@@ -87,6 +88,18 @@ public partial class MainWindow
             }
             finally { _isDeletingVersion = false; NotifyVersionManagement(); }
         });
+    }
+
+    private void ManageMods_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsBusy || !ManagedVersionHasModsLoader || SelectedVersion is not { } version) return;
+        try
+        {
+            var runtime = LocalContentArchive.RuntimeDirectory(GameDirectoryResolver.Normalize(GameDirectory), version);
+            new ModManagerDialog(version, runtime, () => IsGameRunning || _launcher.IsRunning || IsBusy || MultiplayerActive)
+                { Owner = this }.ShowDialog();
+        }
+        catch (Exception ex) { ReportError("无法打开模组管理", ex); }
     }
 
     private void OpenVersionFolder_Click(object sender, RoutedEventArgs e)
