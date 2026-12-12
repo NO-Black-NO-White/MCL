@@ -1,4 +1,4 @@
-# MCL 0.9.2
+# MCL 0.9.3
 
 粉白配色的 Minecraft Java 版启动器，使用 C#、WPF 和 .NET 9 开发。
 
@@ -6,7 +6,7 @@ MCL 是非官方项目，未获 Mojang 或 Microsoft 批准，也与两者无关
 
 ## 直接运行
 
-下载 Windows x64 发布包，解压后双击 `MCL.exe`。需要 64 位 Windows 和 [.NET 9 桌面运行时](https://dotnet.microsoft.com/download/dotnet/9.0)。从源码构建时，程序位于 `outputs/MCL-0.9.2/MCL.exe`。
+下载 Windows x64 发布包，解压后双击 `MCL.exe`。需要 64 位 Windows 和 [.NET 9 桌面运行时](https://dotnet.microsoft.com/download/dotnet/9.0)。从源码构建时，程序位于 `outputs/MCL-0.9.3/MCL.exe`。
 
 ## 下载一个游戏版本
 
