@@ -193,7 +193,15 @@ using (var cancellation = new CancellationTokenSource())
 var old = await ModpackImportService.PreviewAsync(path);
 WritePack(path, "forge", []);
 await Reject<IOException>(() => importer.InstallAsync(old, game, false), "Changing the archive after preview requires a fresh selection");
-await Reject<NotSupportedException>(() => ModpackImportService.PreviewAsync(path), "Forge is identified and rejected clearly");
+await Reject<NotSupportedException>(() => ModpackImportService.PreviewAsync(path), "Unsupported Forge version in Modrinth manifest is rejected clearly");
+WritePack(path, "neoforge", []);
+await Reject<NotSupportedException>(() => ModpackImportService.PreviewAsync(path), "NeoForge is identified and rejected clearly");
+WritePack(path, "forge", [Mod("mods/cf-only.jar", "https://mediafilez.forgecdn.net/files/0/34/fixture.jar", FixtureServer.ModBytes)], loaderVersion: "47.4.29");
+var modrinthForge = await ModpackImportService.PreviewAsync(path);
+Check(modrinthForge is { CurseForge: false, Minecraft: "1.20.1", Forge: "47.4.29", Fabric: null, RequiredFiles: 1 },
+    "Modrinth manifest with Minecraft 1.20.1 Forge 47.x and ForgeCDN URLs is accepted");
+WritePack(path, null, [Mod("mods/bad-cf-path.jar", "https://edge.forgecdn.net/other/fixture.jar", FixtureServer.ModBytes)]);
+await Reject<NotSupportedException>(() => ModpackImportService.PreviewAsync(path), "ForgeCDN URLs outside /files/ are rejected");
 WritePack(path, null, [Mod("mods/../outside.jar", FixtureServer.ModUrl, FixtureServer.ModBytes)]);
 await Reject<InvalidDataException>(() => ModpackImportService.PreviewAsync(path), "Manifest cannot write outside of its instance");
 WritePack(path, null, [], new Dictionary<string, string> { ["overrides/../escaped.txt"] = "bad" });
@@ -370,12 +378,12 @@ static async Task TestLiveAsync(string isolatedGame, string javaPath)
     finally { if (launcher.IsRunning) launcher.Stop(); }
 }
 
-static void WritePack(string path, string? loader, object[] mods, IDictionary<string, string>? overrides = null)
+static void WritePack(string path, string? loader, object[] mods, IDictionary<string, string>? overrides = null, string loaderVersion = "0.16.14")
 {
     using var output = File.Create(path);
     using var zip = new ZipArchive(output, ZipArchiveMode.Create);
     var dependencies = new Dictionary<string, string> { ["minecraft"] = "1.20.1" };
-    if (loader is not null) dependencies[loader] = "0.16.14";
+    if (loader is not null) dependencies[loader] = loaderVersion;
     void Add(string name, string text)
     {
         using var writer = new StreamWriter(zip.CreateEntry(name).Open());

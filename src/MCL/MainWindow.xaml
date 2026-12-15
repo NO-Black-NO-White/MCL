@@ -931,7 +931,7 @@
                                                     </Style>
                                                 </TextBlock.Style>
                                             </TextBlock>
-                                            <TextBlock Text="支持 Modrinth .mrpack（原版、Fabric）和 CurseForge ZIP（原版、Fabric、Forge 1.20.1）。"
+                                            <TextBlock Text="支持 Modrinth（.mrpack / ZIP）和 CurseForge ZIP（原版、Fabric、Forge 1.20.1）。"
                                                        Style="{StaticResource MutedText}" TextAlignment="Center" Margin="0,6,0,15" />
                                             <Button Content="选择整合包文件…" Style="{StaticResource PrimaryButton}" Click="ChoosePack_Click"
                                                     IsEnabled="{Binding CanChoosePack}" HorizontalAlignment="Center" Padding="20,10" />

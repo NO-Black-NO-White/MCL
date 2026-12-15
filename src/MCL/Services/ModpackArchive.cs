@@ -70,17 +70,28 @@ internal sealed class ModpackArchive
         var dependencies = root.GetProperty("dependencies");
         var minecraft = dependencies.GetProperty("minecraft").GetString();
         if (!ModpackPaths.IsGameVersion(minecraft)) throw new NotSupportedException("当前可导入 Minecraft 1.13 及以后的正式版整合包。");
-        string? fabric = null;
+        string? fabric = null, forge = null;
         var dependencyNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in dependencies.EnumerateObject())
         {
             if (!dependencyNames.Add(entry.Name)) throw new InvalidDataException("整合包清单重复声明版本依赖。");
             if (entry.Name == "minecraft") continue;
-            if (entry.Name != "fabric-loader")
-                throw new NotSupportedException($"此包需要 {DisplayDependency(entry.Name)}，当前只支持原版和 Fabric 整合包。");
-            fabric = entry.Value.GetString();
-            if (!ModpackPaths.IsLoaderVersion(fabric)) throw new NotSupportedException("此包使用的 Fabric Loader 版本格式暂不支持。");
+            if (entry.Name == "fabric-loader")
+            {
+                fabric = entry.Value.GetString();
+                if (!ModpackPaths.IsLoaderVersion(fabric)) throw new NotSupportedException("此包使用的 Fabric Loader 版本格式暂不支持。");
+            }
+            else if (entry.Name == "forge")
+            {
+                forge = entry.Value.GetString();
+                if (!ModpackPaths.IsForgeVersion(minecraft, forge))
+                    throw new NotSupportedException($"当前不支持 Minecraft {minecraft} 的 Forge {forge}，目前 Forge 仅支持 1.20.1（47.x）。");
+            }
+            else
+                throw new NotSupportedException($"此包需要 {DisplayDependency(entry.Name)}，当前支持原版、Fabric 和 1.20.1 的 Forge 47.x 整合包。");
         }
+        if (fabric is not null && forge is not null)
+            throw new NotSupportedException("当前只支持声明一种加载器的整合包。");
         var items = root.GetProperty("files");
         if (items.GetArrayLength() > 20000) throw new InvalidDataException("整合包要求下载的文件过多。");
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -103,7 +114,7 @@ internal sealed class ModpackArchive
                 throw new InvalidDataException("整合包中的文件大小或校验值无效。");
             var downloads = item.GetProperty("downloads");
             if (downloads.GetArrayLength() is < 1 or > 16) throw new InvalidDataException("整合包的下载地址数量无效。");
-            var urls = downloads.EnumerateArray().Select(e => AllowedPackUri(e.GetString())).OfType<Uri>().Distinct().ToArray();
+            var urls = ExpandPackUris(downloads.EnumerateArray().Select(e => AllowedPackUri(e.GetString())).OfType<Uri>());
             if (urls.Length == 0) throw new NotSupportedException($"整合包中的 {Path.GetFileName(target)} 没有可用的受支持下载地址。");
             downloadBytes += bytes;
             if (downloadBytes > MaximumBytes) throw new InvalidDataException("整合包下载大小超过 32 GB。");
@@ -113,7 +124,7 @@ internal sealed class ModpackArchive
         var overrides = ReadOverrides(zip, prefix, "overrides/", true, downloadBytes, cancellation);
         CheckPaths(files.Select(file => file.Path), overrides);
         var preview = new ModpackPreview(path, hash, name, version, minecraft!, fabric,
-            files.Count(f => !f.Optional), files.Count(f => f.Optional), downloadBytes);
+            files.Count(f => !f.Optional), files.Count(f => f.Optional), downloadBytes, forge);
         return new(preview, files.ToArray(), overrides);
     }
 
@@ -245,7 +256,30 @@ internal sealed class ModpackArchive
     internal static Uri? AllowedPackUri(string? value)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https"
-            || !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 || !DownloadHosts.Contains(uri.Host)) return null;
-        return uri;
+            || !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0) return null;
+        if (DownloadHosts.Contains(uri.Host)) return uri;
+        if (uri.AbsolutePath.StartsWith("/files/", StringComparison.Ordinal)
+            && uri.Host is "edge.forgecdn.net" or "mediafilez.forgecdn.net" or "mediafiles.forgecdn.net" or "media.forgecdn.net" or "mod.mcimirror.top")
+            return uri;
+        return null;
+    }
+
+    private static Uri[] ExpandPackUris(IEnumerable<Uri> candidates)
+    {
+        var list = new List<Uri>();
+        var seen = new HashSet<Uri>();
+        Uri? forgeCdn = null;
+        foreach (var uri in candidates)
+        {
+            if (seen.Add(uri)) list.Add(uri);
+            if (forgeCdn is null && uri.Host is "edge.forgecdn.net" or "mediafilez.forgecdn.net" or "mediafiles.forgecdn.net" or "media.forgecdn.net")
+                forgeCdn = uri;
+        }
+        if (forgeCdn is not null)
+        {
+            var mirror = new UriBuilder(forgeCdn) { Host = "mod.mcimirror.top", Query = "" }.Uri;
+            if (seen.Add(mirror)) list.Add(mirror);
+        }
+        return list.ToArray();
     }
 }
