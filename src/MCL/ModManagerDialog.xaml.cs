@@ -21,8 +21,12 @@ public partial class ModManagerDialog : Window
         _forge = version.ModpackLoader?.StartsWith("Forge ", StringComparison.Ordinal) == true;
         _isReadOnly = isReadOnly;
         AllowChanges = !isReadOnly();
+        _target = ModrinthTarget.For(version);
         InitializeComponent();
         PackTitle.Text = version.DisplayName;
+        InstanceLabel.Text = $"Minecraft {version.ModpackMinecraft} · {(_forge ? version.ModpackLoader : $"Fabric {version.ModpackLoader}")}";
+        OnlineTab.IsEnabled = _target is not null;
+        _onlineReady = true;
     }
 
     private async void Dialog_Loaded(object sender, RoutedEventArgs e)
@@ -31,13 +35,21 @@ public partial class ModManagerDialog : Window
         var ct = _lifetime.Token;
         try
         {
-            _mods = await Task.Run(() => InstalledMods.Read(_runtime, _forge, ct), ct);
-            if (ct.IsCancellationRequested) return;
-            _loaded = true;
-            Filter();
+            if (CanWriteOnline)
+                await Task.Run(() => ModInstallTransaction.RecoverIfNeeded(_runtime), ct);
+            await ReloadAsync(ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex) { EmptyText.Text = "无法读取模组"; Summary.Text = ex.Message; }
+    }
+
+    private async Task ReloadAsync(CancellationToken ct)
+    {
+        _mods = await Task.Run(() => InstalledMods.Read(_runtime, _forge, ct), ct);
+        ct.ThrowIfCancellationRequested();
+        _loaded = true;
+        Filter();
+        UpdateOnlineControls();
     }
 
     private void Filter()
@@ -57,6 +69,7 @@ public partial class ModManagerDialog : Window
     private void Toggle_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: InstalledMod mod }) return;
+        if (_onlineWork is not null) { Summary.Text = "请先完成或取消在线下载操作。"; return; }
         var index = _mods.IndexOf(mod);
         if (index < 0) return;
         try

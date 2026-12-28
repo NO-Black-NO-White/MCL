@@ -7,6 +7,8 @@ namespace MCL.Services;
 
 internal sealed record InstalledMod(string JarName, string Name, string Version, bool Enabled)
 {
+    internal string ModIdList { get; init; } = "";
+    internal string[] ModIds => ModIdList.Split('\n', StringSplitOptions.RemoveEmptyEntries);
     public string FileName => Enabled ? JarName : JarName + ".disabled";
     public string ActionText => Enabled ? "停用" : "恢复";
     public string StatusText => Enabled ? "已启用" : "已停用";
@@ -27,18 +29,15 @@ internal static class InstalledMods
             if (!enabled && !file.EndsWith(".jar.disabled", StringComparison.OrdinalIgnoreCase)) continue;
             ModpackPaths.SafeTarget(folder, file);
             var jar = enabled ? file : file[..^9];
-            string? name = null, version = null;
-            try
-            {
-                using var zip = ZipFile.OpenRead(path);
-                (name, version) = forge ? ReadForge(zip) : ReadFabric(zip);
-            }
+            var metadata = default((string? Name, string? Version, string[]? Ids));
+            try { metadata = ReadMetadata(path, forge); }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or TomlException)
             {
                 // Some packs contain plain libraries or unreadable descriptors. Keep the file manageable.
             }
-            mods.Add(new(jar, string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(jar) : name,
-                string.IsNullOrWhiteSpace(version) ? "未知版本" : version, enabled));
+            mods.Add(new(jar, string.IsNullOrWhiteSpace(metadata.Name) ? Path.GetFileNameWithoutExtension(jar) : metadata.Name,
+                string.IsNullOrWhiteSpace(metadata.Version) ? "未知版本" : metadata.Version, enabled)
+            { ModIdList = string.Join('\n', metadata.Ids ?? []) });
         }
         return mods.OrderBy(mod => mod.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(mod => mod.FileName, StringComparer.OrdinalIgnoreCase).ToList();
@@ -57,7 +56,13 @@ internal static class InstalledMods
         return next;
     }
 
-    private static (string?, string?) ReadFabric(ZipArchive zip)
+    internal static (string? Name, string? Version, string[]? Ids) ReadMetadata(string path, bool forge)
+    {
+        using var zip = ZipFile.OpenRead(path);
+        return forge ? ReadForge(zip) : ReadFabric(zip);
+    }
+
+    private static (string?, string?, string[]?) ReadFabric(ZipArchive zip)
     {
         var json = ReadText(zip, "fabric.mod.json");
         if (json is null) return default;
@@ -65,10 +70,11 @@ internal static class InstalledMods
         var root = document.RootElement;
         string? Field(string key) => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(key, out var item)
             && item.ValueKind == JsonValueKind.String ? item.GetString() : null;
-        return (Field("name") ?? Field("id"), Field("version"));
+        var id = Field("id");
+        return (Field("name") ?? id, Field("version"), string.IsNullOrWhiteSpace(id) ? [] : [id]);
     }
 
-    private static (string?, string?) ReadForge(ZipArchive zip)
+    private static (string?, string?, string[]?) ReadForge(ZipArchive zip)
     {
         var text = ReadText(zip, "META-INF/mods.toml");
         if (text is null || !Toml.TryToModel<TomlTable>(text, out var model, out _)
@@ -85,7 +91,9 @@ internal static class InstalledMods
             version = manifest?.Split('\n').TakeWhile(line => line.Length > 0)
                 .FirstOrDefault(line => line.StartsWith(key, StringComparison.OrdinalIgnoreCase))?[key.Length..].Trim();
         }
-        return (displayName as string ?? modId as string, version);
+        var ids = entries.Select(entry => entry.TryGetValue("modId", out var value) ? value as string : null)
+            .OfType<string>().Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return (displayName as string ?? modId as string, version, ids);
     }
 
     private static string? ReadText(ZipArchive zip, string path)
