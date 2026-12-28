@@ -314,7 +314,7 @@
                 </StackPanel>
                 <Grid x:Name="NavigationHost" Grid.Row="1" Loaded="NavigationHost_Loaded"><StackPanel>
                     <RadioButton x:Name="HomeNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Home" Checked="Navigation_Checked" Content="首页" CommandParameter="{StaticResource HomeIcon}" />
-                    <RadioButton x:Name="VersionsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Versions" Checked="Navigation_Checked" Content="游戏版本" CommandParameter="{StaticResource VersionsIcon}" />
+                    <RadioButton x:Name="VersionsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Versions" Checked="Navigation_Checked" Click="ShowVersions_Click" Content="游戏版本" CommandParameter="{StaticResource VersionsIcon}" />
                     <RadioButton x:Name="DownloadsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Downloads" Checked="Navigation_Checked" Content="下载游戏" CommandParameter="{StaticResource DownloadIcon}" />
                     <RadioButton x:Name="ModpacksNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Modpacks" Checked="Navigation_Checked" Content="导入整合包" CommandParameter="{StaticResource PackIcon}" />
                     <RadioButton x:Name="MultiplayerNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Multiplayer" Checked="Navigation_Checked" Content="好友联机" CommandParameter="{StaticResource LinkIcon}" />
@@ -824,6 +824,10 @@
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
+                        </Grid>
+                        <Grid x:Name="ModsPage" Style="{StaticResource PagePanel}">
+                            <ContentControl x:Name="ModManagerContent" HorizontalContentAlignment="Stretch"
+                                            VerticalContentAlignment="Stretch" />
                         </Grid>
                         <Grid x:Name="DownloadsPage" Style="{StaticResource PagePanel}">
                             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>

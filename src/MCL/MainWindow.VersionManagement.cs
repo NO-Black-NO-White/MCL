@@ -7,8 +7,13 @@ namespace MCL;
 
 public partial class MainWindow
 {
+    private const string ManageModsRoute = "ManageMods";
     private readonly VersionManagementService _versionManager;
     private bool _isDeletingVersion;
+    private CancellationTokenSource? _modInstallCancellation;
+    internal bool CanModifyManagedMods => !IsBusy && CanWriteManagedMods;
+    private bool CanWriteManagedMods => !_closing && !IsGameRunning && !_launcher.IsRunning
+        && !MultiplayerActive && !IsInstalling && !PackInProgress && !IsDownloadingUpdate;
     public bool CanOpenVersionFolder => !IsBusy && SelectedVersion is not null;
     public bool CanDeleteVersion => !IsBusy && !_isDeletingVersion && !IsGameRunning && !_launcher.IsRunning && SelectedVersion is not null;
     public string ManagedVersionTitle => SelectedVersion?.DisplayName ?? "选择一个版本";
@@ -96,10 +101,49 @@ public partial class MainWindow
         try
         {
             var runtime = LocalContentArchive.RuntimeDirectory(GameDirectoryResolver.Normalize(GameDirectory), version);
-            new ModManagerDialog(version, runtime, () => IsGameRunning || _launcher.IsRunning || IsBusy || MultiplayerActive)
-                { Owner = this }.ShowDialog();
+            VersionsNav.IsChecked = true;
+            CloseModManagerPage();
+            ModManagerContent.Content = new ModManagerPage(this, version, runtime);
+            Navigate(ManageModsRoute);
         }
         catch (Exception ex) { ReportError("无法打开模组管理", ex); }
+    }
+
+    private void CloseModManagerPage()
+    {
+        if (ModManagerContent?.Content is not ModManagerPage page) return;
+        ModManagerContent.Content = null;
+        page.Dispose();
+    }
+
+    internal async Task InstallManagedModsAsync(ModrinthClient client, string runtime, ModInstallPlan plan,
+        IProgress<string> progress, CancellationToken ct)
+    {
+        if (!CanModifyManagedMods) throw new InvalidOperationException("请等待游戏、联机或当前任务结束后再安装模组。");
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
+        _modInstallCancellation = cancellation;
+        IsBusy = true;
+        try
+        {
+            await Task.Run(() => ModInstallTransaction.InstallAsync(client, runtime, plan, () => CanWriteManagedMods,
+                progress, cancellation.Token), cancellation.Token);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            if (!_closing) StatusMessage = "已取消模组安装。";
+            throw;
+        }
+        catch (Exception ex) when (cancellation.IsCancellationRequested && !_closing)
+        {
+            _log.Warn($"取消模组安装后未能恢复：{ex.Message}");
+            StatusMessage = ex.Message;
+            throw;
+        }
+        finally
+        {
+            _modInstallCancellation = null;
+            IsBusy = false;
+        }
     }
 
     private void OpenVersionFolder_Click(object sender, RoutedEventArgs e)
@@ -118,5 +162,9 @@ public partial class MainWindow
         catch (Exception ex) { ReportError("无法打开版本文件夹", ex); }
     }
 
-    public void OpenVersions() => VersionsNav.IsChecked = true;
+    public void OpenVersions()
+    {
+        if (_currentPage == ManageModsRoute) Navigate("Versions");
+        else VersionsNav.IsChecked = true;
+    }
 }

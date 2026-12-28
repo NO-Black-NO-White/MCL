@@ -7,7 +7,7 @@ namespace MCL;
 
 public partial class MainWindow
 {
-    private static readonly string[] NavigationOrder = ["Home", "Versions", "Downloads", "Modpacks", "Multiplayer", "Appearance", "Settings", "LauncherSettings", "Logs"];
+    private static readonly string[] NavigationOrder = ["Home", "Versions", ManageModsRoute, "Downloads", "Modpacks", "Multiplayer", "Appearance", "Settings", "LauncherSettings", "Logs"];
     private int _pageDirection = 1;
     private readonly Dictionary<Button, (object? Content, CancellationTokenSource Timer)> _copyFeedback = [];
     private readonly HashSet<Button> _copyFades = [];
@@ -52,8 +52,9 @@ public partial class MainWindow
     private void MoveNavigationMarker(bool animate = true)
     {
         if (NavigationHost is null || !NavigationHost.IsLoaded) return;
+        var section = _currentPage == ManageModsRoute ? "Versions" : _currentPage;
         var button = new[] { HomeNav, VersionsNav, DownloadsNav, ModpacksNav, MultiplayerNav, AppearanceNav, SettingsNav, LauncherSettingsNav, LogsNav }
-            .FirstOrDefault(nav => (string)nav.Tag == _currentPage);
+            .FirstOrDefault(nav => (string)nav.Tag == section);
         if (button is null) return;
         var y = button.TranslatePoint(new Point(0, button.ActualHeight / 2 - ConnectedNavMarker.Height / 2), NavigationHost).Y;
         Slide(NavSlide, TranslateTransform.YProperty, y, animate && !_offlinePreview, spring: true);

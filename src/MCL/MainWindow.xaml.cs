@@ -210,11 +210,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         var changed = _currentPage != page;
         _pageDirection = Array.IndexOf(NavigationOrder, page) >= Array.IndexOf(NavigationOrder, _currentPage) ? 1 : -1;
+        if (changed && _currentPage == ManageModsRoute) CloseModManagerPage();
         _currentPage = page;
         MoveNavigationMarker();
         NotifyLaunchProblem();
         HomePage.Visibility = page == "Home" ? Visibility.Visible : Visibility.Collapsed;
         VersionsPage.Visibility = page == "Versions" ? Visibility.Visible : Visibility.Collapsed;
+        ModsPage.Visibility = page == ManageModsRoute ? Visibility.Visible : Visibility.Collapsed;
         DownloadsPage.Visibility = page == "Downloads" ? Visibility.Visible : Visibility.Collapsed;
         ModpacksPage.Visibility = page == "Modpacks" ? Visibility.Visible : Visibility.Collapsed;
         MultiplayerPage.Visibility = page == "Multiplayer" ? Visibility.Visible : Visibility.Collapsed;
@@ -223,9 +225,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         LauncherSettingsPage.Visibility = page == "LauncherSettings" ? Visibility.Visible : Visibility.Collapsed;
         LogsPage.Visibility = page == "Logs" ? Visibility.Visible : Visibility.Collapsed;
         FooterSaveButton.Visibility = page == "Settings" ? Visibility.Visible : Visibility.Collapsed;
-        var fillsViewport = page is "Versions" or "Logs";
+        var fillsViewport = page is "Versions" or ManageModsRoute or "Logs";
         PageScroll.VerticalScrollBarVisibility = fillsViewport ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
-        PageTitle = page switch { "Versions" => "游戏版本", "Downloads" => "下载游戏", "Modpacks" => "导入整合包", "Multiplayer" => "好友联机", "Appearance" => "本地角色", "Settings" => "全局设置", "LauncherSettings" => "启动器设置", "Logs" => "运行日志", _ => "首页" };
+        PageTitle = page switch { "Versions" => "游戏版本", ManageModsRoute => "管理模组", "Downloads" => "下载游戏", "Modpacks" => "导入整合包", "Multiplayer" => "好友联机", "Appearance" => "本地角色", "Settings" => "全局设置", "LauncherSettings" => "启动器设置", "Logs" => "运行日志", _ => "首页" };
         if (changed)
         {
             ClearThemeReveal();
@@ -258,7 +260,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }, HandoffBehavior.SnapshotAndReplace);
     }
 
-    private void ShowVersions_Click(object sender, RoutedEventArgs e) => VersionsNav.IsChecked = true;
+    private void ShowVersions_Click(object sender, RoutedEventArgs e) => OpenVersions();
     private void ShowModpacks_Click(object sender, RoutedEventArgs e) => OpenModpacks();
     private void ShowAppearance_Click(object sender, RoutedEventArgs e) => AppearanceNav.IsChecked = true;
     private void ActivityPill_Click(object sender, RoutedEventArgs e)
@@ -485,6 +487,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        if (_modInstallCancellation is { } modInstall)
+        {
+            e.Cancel = true;
+            modInstall.Cancel();
+            StatusMessage = "正在取消模组安装，请稍候再关闭。";
+            return;
+        }
         if (IsDownloadingUpdate)
         {
             e.Cancel = true;
@@ -508,6 +517,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         if (!StartPreparedUpdate()) { e.Cancel = true; return; }
         _closing = true;
+        CloseModManagerPage();
         MotionSettings.Current.Changed -= MotionPolicyChanged;
         CancelCopyFeedback();
         StopCharacterMotion();
@@ -582,7 +592,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         foreach (var page in new[] { "Versions", "Downloads", "Modpacks", "Multiplayer", "Appearance", "Settings", "LauncherSettings", "Logs", "Home" })
         {
             SelectSmokePage(page);
-            var visible = new[] { HomePage, VersionsPage, DownloadsPage, ModpacksPage, MultiplayerPage, AppearancePage, SettingsPage, LauncherSettingsPage, LogsPage }.Count(panel => panel.Visibility == Visibility.Visible);
+            var visible = new[] { HomePage, VersionsPage, ModsPage, DownloadsPage, ModpacksPage, MultiplayerPage, AppearancePage, SettingsPage, LauncherSettingsPage, LogsPage }.Count(panel => panel.Visibility == Visibility.Visible);
             if (visible != 1) throw new InvalidOperationException("Navigation did not select exactly one page.");
         }
         if (HomeVersionPicker.Items.Count != Versions.Count || HomeVersionPicker.IsEnabled != (Versions.Count > 0))

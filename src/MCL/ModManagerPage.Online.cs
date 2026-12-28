@@ -6,7 +6,7 @@ using MCL.Services;
 
 namespace MCL;
 
-public partial class ModManagerDialog
+public partial class ModManagerPage
 {
     private readonly ModrinthTarget? _target;
     private readonly ModrinthClient _online = ModrinthClient.Shared;
@@ -17,14 +17,14 @@ public partial class ModManagerDialog
     private string _searchedQuery = "";
     private int _offset;
     private int _totalHits;
-    private bool CanWriteOnline => AllowChanges && !_isReadOnly();
+    private bool CanWriteOnline => _owner.CanModifyManagedMods;
 
     private async void ManagerTabs_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (!_onlineReady || e.Source != ManagerTabs || ManagerTabs.SelectedItem != OnlineTab || _onlineVisited || _target is null) return;
         _onlineVisited = true;
         await SearchOnlineAsync("", 0);
-        OnlineQuery.Focus();
+        if (!_lifetime.IsCancellationRequested && ManagerTabs.SelectedItem == OnlineTab) OnlineQuery.Focus();
     }
 
     private async void SearchOnline_Click(object sender, RoutedEventArgs e) => await SearchOnlineAsync(OnlineQuery.Text.Trim(), 0);
@@ -118,14 +118,14 @@ public partial class ModManagerDialog
             });
             try
             {
-                await Task.Run(() => ModInstallTransaction.InstallAsync(_online, _runtime, plan, () => CanWriteOnline, progress, ct), ct);
+                await _owner.InstallManagedModsAsync(_online, _runtime, plan, progress, ct);
                 if (!_lifetime.IsCancellationRequested)
                 {
                     await ReloadAsync(_lifetime.Token);
                     OnlineStatus.Text = $"已安装 {plan.Downloads.Count()} 个模组，可在「已安装」中查看。";
                 }
             }
-            finally { ClearPlan(); }
+            finally { if (!_lifetime.IsCancellationRequested) ClearPlan(); }
         });
     }
 
@@ -143,8 +143,8 @@ public partial class ModManagerDialog
         {
             if (!_lifetime.IsCancellationRequested) OnlineStatus.Text = "操作已取消。";
         }
-        catch (OperationCanceledException) { OnlineStatus.Text = "Modrinth 请求超时，请重试。"; }
-        catch (HttpRequestException ex) { OnlineStatus.Text = $"无法访问 Modrinth：{ex.Message}"; }
+        catch (OperationCanceledException) { if (!_lifetime.IsCancellationRequested) OnlineStatus.Text = "Modrinth 请求超时，请重试。"; }
+        catch (HttpRequestException ex) { if (!_lifetime.IsCancellationRequested) OnlineStatus.Text = $"无法访问 Modrinth：{ex.Message}"; }
         catch (Exception ex)
         {
             if (!_lifetime.IsCancellationRequested) OnlineStatus.Text = ex.Message;
@@ -178,5 +178,6 @@ public partial class ModManagerDialog
         PlanButton.IsEnabled = idle && _loaded && CanWriteOnline && OnlineVersions.SelectedItem is ModrinthVersion;
         InstallButton.IsEnabled = idle && CanWriteOnline && _onlinePlan is { Conflicts.Count: 0 } plan && plan.Downloads.Any();
         CancelOnlineButton.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
+        PropertyChanged?.Invoke(this, new(nameof(AllowChanges)));
     }
 }
