@@ -8,6 +8,12 @@ using System.Text.Json;
 using MCL.Models;
 using MCL.Services;
 
+if (args.Contains("--mcl-fixture-crash", StringComparer.Ordinal))
+{
+    GameCrashValidation.SimulateGameCrash();
+    return;
+}
+
 if (args is ["--live", var testGameDirectory, var javaPath])
 {
     await TestLiveAsync(testGameDirectory, javaPath);
@@ -301,6 +307,9 @@ finally { if (fixtureNatives is not null) Directory.Delete(fixtureNatives); }
 profiles.Save(installedVanilla, VersionLaunchProfile.Inherited);
 Check(reopenedProfiles.Load(installedVanilla) == VersionLaunchProfile.Inherited
     && reopenedProfiles.Load(sameIdElsewhere).MemoryMb == 3072, "Reset removes only the chosen installation overrides");
+
+GameCrashValidation.CheckEvidence(root);
+await GameCrashValidation.VerifyLaunchAsync(repairGame, installedVanilla);
 
 var diagnostic = new RoomDiagnostic(hosting: false, RoomRoute.Ipv6);
 const string secret = "MCL6/2600::7/45500/secret-invite";

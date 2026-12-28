@@ -1511,7 +1511,11 @@
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="关闭" Padding="9,5" Click="DismissLaunchProblem_Click" Margin="7,0,0,0" />
                             <Button DockPanel.Dock="Right" Content="{Binding LaunchProblemAction}" Padding="10,5" Margin="10,0,0,0"
+                                    Visibility="{Binding HasLaunchProblemAction, Converter={StaticResource BoolVisibility}}"
                                     Click="LaunchProblemAction_Click" IsEnabled="{Binding CanInteract}" />
+                            <Button DockPanel.Dock="Right" Content="查看崩溃分析" Padding="10,5" Margin="10,0,0,0"
+                                    Visibility="{Binding ShowCrashAnalysis, Converter={StaticResource BoolVisibility}}"
+                                    Click="ShowCrashAnalysis_Click" />
                             <TextBlock Text="{Binding LaunchProblemText}" Style="{StaticResource MutedText}" VerticalAlignment="Center"
                                        TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="78" ToolTip="{Binding LaunchProblemText}" />
                         </DockPanel>

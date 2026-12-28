@@ -2,7 +2,10 @@ namespace MCL.Services;
 
 internal enum LaunchFix { Logs, Java, Repair, Memory, Modpack, Settings, VersionSettings }
 
-internal sealed record LaunchProblem(string Message, LaunchFix Fix, int? JavaMajor = null);
+internal sealed record LaunchProblem(string Message, LaunchFix Fix, int? JavaMajor = null)
+{
+    internal GameCrashAnalysis? CrashAnalysis { get; init; }
+}
 
 internal sealed class GameLaunchProblemException(string message, LaunchFix fix,
     int? javaMajor = null, Exception? inner = null) : IOException(message, inner)

@@ -35,7 +35,11 @@ public sealed class GameLaunchService(LogService log) : IDisposable
         string? nativeDirectory = null;
         try
         {
-            var startInfo = await Task.Run(() => BuildStartInfo(settings, version, java, out nativeDirectory, ct, appearance, extraArguments), ct).ConfigureAwait(false);
+            var (startInfo, crashSession) = await Task.Run(() =>
+            {
+                var info = BuildStartInfo(settings, version, java, out nativeDirectory, ct, appearance, extraArguments);
+                return (info, new GameCrashSession(info.WorkingDirectory));
+            }, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             var process = new Process { StartInfo = startInfo };
             try
@@ -52,7 +56,7 @@ public sealed class GameLaunchService(LogService log) : IDisposable
             log.Info($"已启动 {version.DisplayName}（本地档案：{settings.PlayerName}，内存 {settings.MemoryMb} MB）。");
             var directoryToClean = nativeDirectory;
             nativeDirectory = null;
-            _ = ObserveAsync(process, version, directoryToClean, !joiningFriend);
+            _ = ObserveAsync(process, version, directoryToClean, !joiningFriend, crashSession);
         }
         catch
         {
@@ -317,12 +321,13 @@ public sealed class GameLaunchService(LogService log) : IDisposable
         return parts.Length >= 3 ? $"{parts[0]}:{parts[1]}:{(parts.Length > 3 ? parts[3] : "")}" : coordinate;
     }
 
-    private async Task ObserveAsync(Process process, GameVersion version, string? nativeDirectory, bool observeLan)
+    private async Task ObserveAsync(Process process, GameVersion version, string? nativeDirectory, bool observeLan,
+        GameCrashSession crashSession)
     {
         try
         {
-            var output = ReadOutputAsync(process.StandardOutput, observeLan);
-            var errors = ReadOutputAsync(process.StandardError, false);
+            var output = ReadOutputAsync(process.StandardOutput, observeLan, "游戏标准输出");
+            var errors = ReadOutputAsync(process.StandardError, false, "游戏错误输出");
             await process.WaitForExitAsync().ConfigureAwait(false);
             await Task.WhenAll(output, errors).ConfigureAwait(false);
             bool stopped;
@@ -332,8 +337,10 @@ public sealed class GameLaunchService(LogService log) : IDisposable
             else
             {
                 log.Warn($"游戏已退出，退出码 {process.ExitCode}。请查看游戏日志了解原因。");
-                GameFailed?.Invoke(version, await errors.ConfigureAwait(false) ?? await output.ConfigureAwait(false)
-                    ?? new LaunchProblem($"游戏异常退出（代码 {process.ExitCode}）。", LaunchFix.Logs));
+                var analysis = crashSession.Analyze(process.ExitCode, await errors.ConfigureAwait(false), await output.ConfigureAwait(false));
+                var problem = analysis.Findings.Count == 0 && analysis.GeneralProblem is { } known
+                    ? known : new LaunchProblem(analysis.Summary, LaunchFix.Logs);
+                GameFailed?.Invoke(version, problem with { CrashAnalysis = analysis });
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException)
@@ -353,13 +360,13 @@ public sealed class GameLaunchService(LogService log) : IDisposable
         }
     }
 
-    private async Task<LaunchProblem?> ReadOutputAsync(StreamReader reader, bool observeLan)
+    private async Task<ModCrashParser> ReadOutputAsync(StreamReader reader, bool observeLan, string source)
     {
-        LaunchProblem? problem = null;
+        var parser = new ModCrashParser(source);
         while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
         {
             log.Write("GAME", line);
-            problem ??= LaunchTroubleshooter.FromOutput(line);
+            parser.ReadLine(line);
             if (!observeLan || LanPortChanged is null) continue;
             var message = Regex.Match(line,
                 @"^\s*(?:<log4j:Message><!\[CDATA\[|\[[^\]]{1,48}\] \[(?:Render|Server) thread/INFO\]: )(?<message>.*?)\s*(?:\]\]></log4j:Message>)?$",
@@ -370,7 +377,7 @@ public sealed class GameLaunchService(LogService log) : IDisposable
             else if (message is "Stopping server" or "Stopping integrated server")
                 LanPortChanged?.Invoke(null);
         }
-        return problem;
+        return parser;
     }
 
     public void Stop()

@@ -7,7 +7,7 @@ namespace MCL;
 public partial class MainWindow
 {
     private CancellationTokenSource? _repairCancellation;
-    private (string Directory, LaunchProblem Problem)? _launchFailure;
+    private (string Directory, string VersionName, LaunchProblem Problem)? _launchFailure;
     private string _repairStatus = "";
     private bool _repairIndeterminate;
     private double _repairPercent;
@@ -23,8 +23,11 @@ public partial class MainWindow
 
     private LaunchProblem? SelectedProblem => _launchFailure is { } failure
         && failure.Directory == SelectedVersion?.VersionDirectory ? failure.Problem : null;
-    public bool ShowLaunchProblem => SelectedProblem is not null && _currentPage is "Home" or "Versions" or "Multiplayer";
-    public string LaunchProblemText => SelectedProblem?.Message ?? "";
+    public bool ShowCrashAnalysis => _launchFailure?.Problem.CrashAnalysis is not null;
+    public bool ShowLaunchProblem => ShowCrashAnalysis || SelectedProblem is not null && _currentPage is "Home" or "Versions" or "Multiplayer";
+    public bool HasLaunchProblemAction => SelectedProblem is not null;
+    public string LaunchProblemText => _launchFailure is { Problem.CrashAnalysis: not null } crash
+        ? $"「{crash.VersionName}」· {crash.Problem.Message}" : SelectedProblem?.Message ?? "";
     public string LaunchProblemAction => SelectedProblem switch
     {
         { Fix: LaunchFix.VersionSettings } => "打开独立版本设置",
@@ -35,7 +38,8 @@ public partial class MainWindow
         _ => "查看运行日志"
     };
 
-    private void NotifyLaunchProblem() => Notify(nameof(ShowLaunchProblem), nameof(LaunchProblemText), nameof(LaunchProblemAction));
+    private void NotifyLaunchProblem() => Notify(nameof(ShowLaunchProblem), nameof(LaunchProblemText), nameof(LaunchProblemAction),
+        nameof(ShowCrashAnalysis), nameof(HasLaunchProblemAction));
 
     private void OnGameFailed(GameVersion version, LaunchProblem problem)
     {
@@ -45,8 +49,14 @@ public partial class MainWindow
             && SelectedVersion?.VersionDirectory == version.VersionDirectory
             && _selectedLaunchProfile != VersionLaunchProfile.Inherited)
             problem = problem with { Fix = LaunchFix.VersionSettings };
-        _launchFailure = (version.VersionDirectory, problem);
+        _launchFailure = (version.VersionDirectory, version.DisplayName, problem);
         NotifyLaunchProblem();
+    }
+
+    private void ShowCrashAnalysis_Click(object sender, RoutedEventArgs e)
+    {
+        if (_launchFailure is { Problem.CrashAnalysis: { } analysis } crash)
+            new CrashAnalysisDialog(crash.VersionName, analysis) { Owner = this }.ShowDialog();
     }
 
     private void DismissLaunchProblem_Click(object sender, RoutedEventArgs e)
