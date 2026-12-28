@@ -321,7 +321,7 @@
                     <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="10,6,10,10" />
                     <RadioButton x:Name="AppearanceNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Appearance" Checked="Navigation_Checked" Content="本地角色" CommandParameter="{StaticResource AccountIcon}" />
                     <RadioButton x:Name="SettingsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Settings" Checked="Navigation_Checked" Content="启动设置" CommandParameter="{StaticResource SettingsIcon}" />
-                    <RadioButton x:Name="LauncherSettingsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="LauncherSettings" Checked="Navigation_Checked" Content="启动器设置" CommandParameter="{StaticResource ThemeIcon}" />
+                    <RadioButton x:Name="LauncherSettingsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="LauncherSettings" Checked="Navigation_Checked" Content="{Binding LauncherSettingsNavText}" CommandParameter="{StaticResource ThemeIcon}" />
                     <RadioButton x:Name="LogsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Logs" Checked="Navigation_Checked" Content="运行日志" CommandParameter="{StaticResource LogsIcon}" />
                 </StackPanel>
                     <Border x:Name="ConnectedNavMarker" Width="3" Height="22" HorizontalAlignment="Left" VerticalAlignment="Top"
@@ -1417,6 +1417,25 @@
                         </Grid>
                         <Grid x:Name="LauncherSettingsPage" Style="{StaticResource PagePanel}">
                             <StackPanel>
+                                <Border Style="{StaticResource Card}" Padding="22,16" Margin="0,0,0,14">
+                                    <StackPanel>
+                                        <TextBlock FontSize="17" FontWeight="SemiBold">
+                                            <Run Text="启动器更新 · " /><Run Text="{Binding AppVersionText, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding UpdateStatus}" Style="{StaticResource MutedText}"
+                                                   TextWrapping="Wrap" Margin="0,6,0,12" />
+                                        <WrapPanel>
+                                            <Button Content="检查更新" Click="CheckLauncherUpdate_Click" IsEnabled="{Binding CanCheckUpdate}" />
+                                            <Button Content="更新并重启" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"
+                                                    Click="InstallLauncherUpdate_Click" IsEnabled="{Binding CanInstallUpdate}"
+                                                    ToolTip="更新会重启启动器。请先结束游戏、联机和安装任务。"
+                                                    ToolTipService.ShowOnDisabled="True"
+                                                    Visibility="{Binding HasLauncherUpdate, Converter={StaticResource BoolVisibility}}" />
+                                            <Button Content="取消下载" Margin="8,0,0,0" Click="CancelLauncherUpdate_Click"
+                                                    Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolVisibility}}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
                                 <Border Style="{StaticResource Card}" Padding="22,20">
                                     <StackPanel>
                                         <TextBlock Text="外观主题" FontSize="17" FontWeight="SemiBold" />

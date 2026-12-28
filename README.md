@@ -8,6 +8,10 @@ MCL 是非官方项目，未获 Mojang 或 Microsoft 批准，也与两者无关
 
 下载 Windows x64 发布包，解压后双击 `MCL.exe`。需要 64 位 Windows 和 [.NET 9 桌面运行时](https://dotnet.microsoft.com/download/dotnet/9.0)。从源码构建时，程序位于 `outputs/MCL-0.9.3/MCL.exe`。
 
+## 更新启动器
+
+支持更新的单文件发布包在启动时会检查 GitHub 的最新正式版，也可在「启动器设置」点击「检查更新」。发现新版本后，点击「更新并重启」下载并校验发布包。请先关闭运行中的游戏和联机房间，并等待安装任务结束。更新会替换同一目录下的启动器与随包许可证，保留原来的快捷方式、启动器设置和 Minecraft 文件。
+
 ## 下载一个游戏版本
 
 1. 点击侧栏“下载游戏”，或首页“下载新版本”。
@@ -132,3 +136,5 @@ dotnet run --project work/validation/Validation.csproj -c Release
 
 设置和日志保存在 `%LocalAppData%\MCL`。界面预览保存在 `outputs`。游戏和存档位于你选择的游戏文件夹，MCL 的隔离验证使用独立测试目录。
 界面安装验证还覆盖实际取消、重试按钮、进度动画、安装后列表刷新与所选版本持久化。验证入口为 work/ui-install-probe。
+
+自动更新读取 GitHub 的最新正式 Release。发布标签使用 `vX.Y.Z`，ZIP 附件命名为 `MCL-vX.Y.Z-win-x64.zip`，并保留根目录的 `MCL.exe` 和 `licenses` 目录中的两份许可证。程序文件版本须与标签一致，GitHub 附件须提供 SHA-256 摘要。

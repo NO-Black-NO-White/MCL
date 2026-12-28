@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using MCL.Services;
 
 namespace MCL;
 
@@ -11,6 +12,15 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.FirstOrDefault() == "--apply-launcher-update")
+        {
+            LauncherUpdateInstaller.RunHelper(e.Args);
+            Shutdown();
+            return;
+        }
+        var cleanupIndex = Array.IndexOf(e.Args, "--cleanup-launcher-update");
+        if (cleanupIndex >= 0 && cleanupIndex + 1 < e.Args.Length)
+            _ = LauncherUpdateInstaller.CleanAfterRestartAsync(e.Args[cleanupIndex + 1]);
         DispatcherUnhandledException += OnUnhandledException;
         var smokeIndex = Array.IndexOf(e.Args, "--smoke-test");
         var smoke = smokeIndex >= 0;
@@ -39,6 +49,7 @@ public partial class App : Application
             if (smoke && detailsIndex >= 0 && detailsIndex + 1 < e.Args.Length) window.LoadSmokeVersionDetails(e.Args[detailsIndex + 1]);
             if (!smoke)
             {
+                _ = window.CheckLauncherUpdateAsync(automatic: true);
                 if (e.Args.Contains("--downloads")) window.OpenDownloads();
                 else if (e.Args.Contains("--versions")) window.OpenVersions();
                 else if (e.Args.Contains("--modpacks")) window.OpenModpacks();

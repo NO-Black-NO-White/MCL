@@ -43,7 +43,7 @@ public partial class MainWindow
     public bool IncludeOptionalPackFiles { get => _includeOptionalPackFiles; set => Set(ref _includeOptionalPackFiles, value); }
 
     private void NotifyPackActions() => Notify(nameof(CanChoosePack), nameof(CanImportPack), nameof(CanCancelPack),
-        nameof(PackInProgress), nameof(ActivityText), nameof(ActivityIsReady));
+        nameof(PackInProgress), nameof(ActivityText), nameof(ActivityIsReady), nameof(CanInstallUpdate));
 
     private async void ChoosePack_Click(object sender, RoutedEventArgs e)
     {

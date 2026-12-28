@@ -483,6 +483,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        if (IsDownloadingUpdate)
+        {
+            e.Cancel = true;
+            LauncherSettingsNav.IsChecked = true;
+            return;
+        }
         if (_isDeletingVersion) { e.Cancel = true; StatusMessage = "正在将版本移入回收站，请稍候再关闭。"; return; }
         if (PackInProgress) { e.Cancel = true; OpenModpacks(); StatusMessage = "正在安装整合包，请完成安装或取消后再关闭。"; return; }
         if (IsInstalling && IsVisible && MessageBox.Show(this, "关闭 MCL 会取消当前下载。已下载并校验完成的文件会保留。\n\n现在关闭吗？", "正在下载游戏", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
@@ -498,6 +504,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 catch (Exception ex) { ReportError("设置未保存", ex); e.Cancel = true; return; }
             }
         }
+        if (!StartPreparedUpdate()) { e.Cancel = true; return; }
         _closing = true;
         MotionSettings.Current.Changed -= MotionPolicyChanged;
         CancelCopyFeedback();

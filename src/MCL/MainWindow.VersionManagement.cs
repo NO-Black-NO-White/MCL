@@ -41,7 +41,7 @@ public partial class MainWindow
         Notify(nameof(CanOpenVersionFolder), nameof(CanDeleteVersion), nameof(CanManageSaves), nameof(CanShareModpack), nameof(ManagedVersionTitle), nameof(ManagedVersionPath),
             nameof(CanRepairVersion), nameof(ManagedVersionHasModsLoader),
             nameof(ManagedMinecraftVersion), nameof(ManagedVersionArtwork), nameof(ManagedVersionLoader), nameof(ManagedVersionHasPackVersion),
-            nameof(ManagedVersionNeedsAttention), nameof(ManagedVersionIsModpack), nameof(SaveScopeHint), nameof(VersionManagementHint));
+            nameof(ManagedVersionNeedsAttention), nameof(ManagedVersionIsModpack), nameof(SaveScopeHint), nameof(VersionManagementHint), nameof(CanInstallUpdate));
         if (VersionManagementCard is not null) VersionManagementCard.Visibility = SelectedVersion is null ? Visibility.Collapsed : Visibility.Visible;
     }
 

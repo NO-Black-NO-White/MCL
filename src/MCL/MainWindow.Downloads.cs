@@ -55,7 +55,7 @@ public partial class MainWindow
     public double InstallPercent { get => _installPercent; private set { var prev = (int)_installPercent; if (Set(ref _installPercent, value) && (int)value != prev) Notify(nameof(ActivityText)); } }
     public bool InstallIndeterminate { get => _installIndeterminate; private set { if (Set(ref _installIndeterminate, value)) Notify(nameof(ActivityText)); } }
 
-    private void NotifyDownloadActions() => Notify(nameof(CanInstall), nameof(CanCancelInstall), nameof(InstallButtonText), nameof(ActivityText), nameof(ActivityIsReady));
+    private void NotifyDownloadActions() => Notify(nameof(CanInstall), nameof(CanCancelInstall), nameof(InstallButtonText), nameof(ActivityText), nameof(ActivityIsReady), nameof(CanInstallUpdate));
 
     private void FilterRemoteVersions()
     {
