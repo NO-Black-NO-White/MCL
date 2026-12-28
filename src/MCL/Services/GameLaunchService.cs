@@ -37,7 +37,7 @@ public sealed class GameLaunchService(LogService log) : IDisposable
         {
             var (startInfo, crashSession) = await Task.Run(() =>
             {
-                if (OnlineModTarget.For(version) is not null)
+                if (ModrinthTarget.For(version) is not null)
                     ModInstallTransaction.RecoverIfNeeded(LocalContentArchive.RuntimeDirectory(settings.GameDirectory, version));
                 var info = BuildStartInfo(settings, version, java, out nativeDirectory, ct, appearance, extraArguments);
                 return (info, new GameCrashSession(info.WorkingDirectory));

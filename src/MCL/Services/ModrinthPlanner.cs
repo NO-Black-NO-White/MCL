@@ -2,44 +2,44 @@ using System.Security.Cryptography;
 
 namespace MCL.Services;
 
-internal sealed record ModInstallEntry(OnlineModVersion Version, OnlineModFile File, string? InstalledFile, bool IsMain)
+internal sealed record ModInstallEntry(ModrinthVersion Version, ModrinthFile File, string? InstalledFile, bool IsMain)
 {
     internal string Description => $"{(IsMain ? "主模组" : "必需前置")} · {Version.Name} · {Version.VersionNumber}"
         + (InstalledFile is null ? $" · 下载 {File.FileName}" : $" · 沿用 {InstalledFile}");
 }
 
-internal sealed record ModInstallPlan(OnlineModTarget Target, IReadOnlyList<ModInstallEntry> Entries,
+internal sealed record ModInstallPlan(ModrinthTarget Target, IReadOnlyList<ModInstallEntry> Entries,
     IReadOnlyList<string> Conflicts, Dictionary<string, string> Inventory)
 {
     internal IEnumerable<ModInstallEntry> Downloads => Entries.Where(entry => entry.InstalledFile is null);
 }
 
-internal sealed class OnlineModPlanner(IOnlineModSource client, OnlineModTarget target, string runtime)
+internal sealed class ModrinthPlanner(ModrinthClient client, ModrinthTarget target, string runtime)
 {
     private const int ProjectLimit = 64;
 
-    internal async Task<ModInstallPlan> PlanAsync(OnlineModVersion root, CancellationToken ct)
+    internal async Task<ModInstallPlan> PlanAsync(ModrinthVersion root, CancellationToken ct)
     {
         ModInstallTransaction.RecoverIfNeeded(runtime);
-        var inventory = await ScanAsync(runtime, target, ct, client.UsesFingerprints).ConfigureAwait(false);
+        var inventory = await ScanAsync(runtime, target, ct).ConfigureAwait(false);
         var snapshots = inventory.ToDictionary(item => item.Mod.FileName, item => item.Hash, StringComparer.OrdinalIgnoreCase);
-        var known = await client.IdentifyAsync(inventory.Where(item => item.Mod.Enabled), ct).ConfigureAwait(false);
+        var known = await client.IdentifyAsync(inventory.Where(item => item.Mod.Enabled).Select(item => item.Hash), ct).ConfigureAwait(false);
         var active = inventory.Where(item => item.Mod.Enabled && known.ContainsKey(item.Hash))
             .Select(item => (item.Mod, Version: known[item.Hash])).ToArray();
         var activeVersions = active.Select(item => item.Version).DistinctBy(version => version.Id).ToArray();
 
-        var versions = new Dictionary<string, OnlineModVersion[]>();
-        var exact = new Dictionary<string, OnlineModVersion> { [root.Id] = root };
-        var hints = new Dictionary<string, OnlineModVersion>();
+        var versions = new Dictionary<string, ModrinthVersion[]>();
+        var exact = new Dictionary<string, ModrinthVersion> { [root.Id] = root };
+        var hints = new Dictionary<string, ModrinthVersion>();
         var conflicts = new HashSet<string>(StringComparer.Ordinal);
-        Dictionary<string, OnlineModVersion> chosen = new();
+        Dictionary<string, ModrinthVersion> chosen = new();
         for (var attempt = 0; attempt < 12; attempt++)
         {
             ct.ThrowIfCancellationRequested();
             conflicts.Clear();
-            chosen = new Dictionary<string, OnlineModVersion>();
-            var pending = new Queue<OnlineModVersion>();
-            var pins = new Dictionary<string, List<OnlineModVersion>>();
+            chosen = new Dictionary<string, ModrinthVersion>();
+            var pending = new Queue<ModrinthVersion>();
+            var pins = new Dictionary<string, List<ModrinthVersion>>();
             Pin(root);
             Add(root);
             while (pending.TryDequeue(out var parent))
@@ -54,11 +54,11 @@ internal sealed class OnlineModPlanner(IOnlineModSource client, OnlineModTarget 
                             if (exact.Count + versions.Count >= 2 * ProjectLimit) throw TooManyDependencies();
                             version = await client.VersionAsync(id, ct).ConfigureAwait(false);
                             if (version.Id != id || dependency.ProjectId is { Length: > 0 } projectId && version.ProjectId != projectId)
-                                throw new InvalidDataException($"{client.Name} 返回的前置模组身份与声明不一致。");
+                                throw new InvalidDataException("Modrinth 返回的前置模组身份与声明不一致。");
                             exact[id] = version;
                         }
                         if (dependency.ProjectId is { Length: > 0 } pinnedProject && pinnedProject != version.ProjectId)
-                            throw new InvalidDataException($"{client.Name} 前置版本不属于声明的项目。");
+                            throw new InvalidDataException("Modrinth 前置版本不属于声明的项目。");
                         Pin(version);
                         Add(version);
                     }
@@ -83,7 +83,7 @@ internal sealed class OnlineModPlanner(IOnlineModSource client, OnlineModTarget 
                         if (version is null) conflicts.Add($"{parent.Name} 的必需前置 {project} 没有适配当前实例的可安装版本。");
                         else Add(version);
                     }
-                    else conflicts.Add($"{parent.Name} 要求 {dependency.FileName ?? "未命名的文件"}，{client.Name} 未提供可验证的前置版本。");
+                    else conflicts.Add($"{parent.Name} 要求 {dependency.FileName ?? "未命名的文件"}，Modrinth 未提供可验证的前置版本。");
                 }
             }
 
@@ -105,13 +105,13 @@ internal sealed class OnlineModPlanner(IOnlineModSource client, OnlineModTarget 
                     conflicts.Add($"{demands[0].Name}（{project}）同时被要求使用不同版本：{string.Join("、", demands.Select(version => version.VersionNumber))}。");
             break;
 
-            void Pin(OnlineModVersion version)
+            void Pin(ModrinthVersion version)
             {
                 if (!pins.TryGetValue(version.ProjectId, out var list)) pins[version.ProjectId] = list = [];
                 if (list.All(item => item.Id != version.Id)) list.Add(version);
             }
 
-            void Add(OnlineModVersion version)
+            void Add(ModrinthVersion version)
             {
                 if (chosen.ContainsKey(version.ProjectId)) return;
                 if (chosen.Count >= ProjectLimit) throw TooManyDependencies();
@@ -135,9 +135,10 @@ internal sealed class OnlineModPlanner(IOnlineModSource client, OnlineModTarget 
                 conflicts.Add($"{version.Name} {version.VersionNumber} 没有可确定的发布 JAR。");
                 continue;
             }
-            var matching = inventory.Where(item => file.Sha512.Length != 0
-                ? item.Hash.Equals(file.Sha512, StringComparison.OrdinalIgnoreCase)
-                : file.Sha1.Length != 0 && string.Equals(item.Sha1, file.Sha1, StringComparison.OrdinalIgnoreCase)).ToArray();
+            try { ModrinthClient.ValidateFile(file); }
+            catch (InvalidDataException ex) { conflicts.Add($"{version.Name}：{ex.Message}"); continue; }
+
+            var matching = inventory.Where(item => item.Hash.Equals(file.Sha512, StringComparison.OrdinalIgnoreCase)).ToArray();
             var reused = matching.FirstOrDefault(item => item.Mod.Enabled)?.Mod.FileName;
             var others = active.Where(item => item.Version.ProjectId == version.ProjectId && item.Version.Id != version.Id)
                 .Select(item => $"{item.Mod.FileName}（{item.Version.VersionNumber}）").ToArray();
@@ -147,8 +148,6 @@ internal sealed class OnlineModPlanner(IOnlineModSource client, OnlineModTarget 
                 conflicts.Add($"{version.Name} 有多个相同的已启用文件，请先在「已安装」中处理重复项。");
             if (reused is null)
             {
-                try { client.ValidateFile(file); }
-                catch (InvalidDataException ex) { conflicts.Add($"{version.Name}：{ex.Message}"); }
                 if (matching.Any(item => !item.Mod.Enabled))
                     conflicts.Add($"{version.Name} 的相同文件已停用，可在「已安装」中恢复。");
                 if (!destinations.Add(file.FileName) || inventory.Any(item => item.Mod.Enabled && item.Mod.FileName.Equals(file.FileName, StringComparison.OrdinalIgnoreCase)))
@@ -163,7 +162,7 @@ internal sealed class OnlineModPlanner(IOnlineModSource client, OnlineModTarget 
         foreach (var other in versionsInUse.Where(other => other.Id != version.Id && Matches(exclusion, other)))
         {
             if (chosen.ContainsKey(version.ProjectId) || chosen.ContainsKey(other.ProjectId))
-                conflicts.Add($"{client.Name} 标注不兼容：{version.Name} {version.VersionNumber} 与 {other.Name} {other.VersionNumber}。");
+                conflicts.Add($"Modrinth 标注不兼容：{version.Name} {version.VersionNumber} 与 {other.Name} {other.VersionNumber}。");
         }
         var filesInUse = entries.Select(entry => entry.File.FileName).Concat(inventory
             .Where(item => item.Mod.Enabled).Select(item => item.Mod.FileName)).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -171,18 +170,17 @@ internal sealed class OnlineModPlanner(IOnlineModSource client, OnlineModTarget 
         foreach (var exclusion in version.Dependencies.Where(dependency => dependency.DependencyType == "incompatible"
             && string.IsNullOrEmpty(dependency.ProjectId) && string.IsNullOrEmpty(dependency.VersionId)))
             if (exclusion.FileName is { } name && filesInUse.Contains(name))
-                conflicts.Add($"{client.Name} 标注不兼容：{version.Name} 与文件 {name}。");
+                conflicts.Add($"Modrinth 标注不兼容：{version.Name} 与文件 {name}。");
 
         return new ModInstallPlan(target, entries, conflicts.ToArray(), snapshots);
     }
 
-    private static bool Matches(OnlineModDependency dependency, OnlineModVersion version) =>
+    private static bool Matches(ModrinthDependency dependency, ModrinthVersion version) =>
         dependency.VersionId is { Length: > 0 } id ? version.Id == id : version.ProjectId == dependency.ProjectId;
 
     private static InvalidDataException TooManyDependencies() => new("必需前置过多，请检查选中的项目和版本。");
 
-    internal static async Task<List<LocalMod>> ScanAsync(string runtime, OnlineModTarget target, CancellationToken ct,
-        bool fingerprints = false)
+    internal static async Task<List<LocalMod>> ScanAsync(string runtime, ModrinthTarget target, CancellationToken ct)
     {
         var folder = ModpackPaths.SafeTarget(runtime, "mods");
         var mods = InstalledMods.Read(runtime, target.Loader == "forge", ct);
@@ -192,15 +190,10 @@ internal sealed class OnlineModPlanner(IOnlineModSource client, OnlineModTarget 
             ct.ThrowIfCancellationRequested();
             await using var input = new FileStream(ModpackPaths.SafeTarget(folder, mod.FileName), FileMode.Open, FileAccess.Read,
                 FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            if (fingerprints && input.Length <= OnlineModDownload.MaxJarBytes)
-            {
-                var identity = await CurseForgeFingerprint.ReadAsync(input, ct).ConfigureAwait(false);
-                result.Add(new(mod, identity.Sha512, identity.Sha1, identity.Fingerprint));
-            }
-            else result.Add(new(mod, Convert.ToHexString(await SHA512.HashDataAsync(input, ct).ConfigureAwait(false)).ToLowerInvariant()));
+            result.Add(new(mod, Convert.ToHexString(await SHA512.HashDataAsync(input, ct).ConfigureAwait(false)).ToLowerInvariant()));
         }
         return result;
     }
 
-    internal sealed record LocalMod(InstalledMod Mod, string Hash, string? Sha1 = null, uint? Fingerprint = null);
+    internal sealed record LocalMod(InstalledMod Mod, string Hash);
 }

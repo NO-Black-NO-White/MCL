@@ -81,31 +81,10 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <StackPanel Margin="0,0,0,10">
-                        <DockPanel>
-                            <ComboBox x:Name="OnlineSource" DockPanel.Dock="Left" Width="132" Margin="0,0,8,0"
-                                      Style="{DynamicResource HomePicker}" Padding="10,8"
-                                      Tag="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}"
-                                      SelectedIndex="0" SelectionChanged="OnlineSource_Changed"
-                                      AutomationProperties.Name="模组下载来源">
-                                <ComboBoxItem Content="Modrinth" />
-                                <ComboBoxItem Content="CurseForge" />
-                            </ComboBox>
-                            <Button x:Name="SearchOnlineButton" DockPanel.Dock="Right" Content="搜索 Modrinth" Click="SearchOnline_Click" Margin="8,0,0,0" />
-                            <TextBox x:Name="OnlineQuery" MaxLength="120" KeyDown="OnlineQuery_KeyDown" AutomationProperties.Name="搜索在线模组" />
-                        </DockPanel>
-                        <DockPanel x:Name="CurseForgeKeyPanel" Visibility="Collapsed" Margin="0,8,0,0">
-                            <Label DockPanel.Dock="Left" Target="{Binding ElementName=CurseForgeKey}" Padding="0,0,8,0"
-                                   Content="CurseForge API Key" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                            <Button x:Name="UseCurseForgeKey" DockPanel.Dock="Right" Content="使用密钥" Click="UseCurseForgeKey_Click" Margin="8,0,0,0" />
-                            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource InputBorderBrush}"
-                                    BorderThickness="1" CornerRadius="8">
-                                <PasswordBox x:Name="CurseForgeKey" MaxLength="2048" Padding="8,5"
-                                             Background="Transparent" Foreground="{DynamicResource TextBrush}"
-                                             BorderThickness="0" KeyDown="CurseForgeKey_KeyDown" />
-                            </Border>
-                        </DockPanel>
-                    </StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <Button x:Name="SearchOnlineButton" DockPanel.Dock="Right" Content="搜索 Modrinth" Click="SearchOnline_Click" Margin="8,0,0,0" />
+                        <TextBox x:Name="OnlineQuery" MaxLength="120" KeyDown="OnlineQuery_KeyDown" AutomationProperties.Name="搜索 Modrinth 模组" />
+                    </DockPanel>
                     <Grid Grid.Row="1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="1.05*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" />

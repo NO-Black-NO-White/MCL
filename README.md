@@ -99,9 +99,7 @@ IPv6 回环验证使用 `dotnet run --project tests/MultiplayerValidation/Multip
 
 ## 在线下载模组
 
-打开「游戏版本 → 管理模组 → 在线下载」，可在 Modrinth 和 CurseForge 之间切换。搜索和版本选择按当前 Fabric 或 Minecraft 1.20.1 Forge 实例的游戏版本与加载器筛选。先点击「检查安装清单」，核对必需前置、可沿用的已安装文件和冲突，再点击「安装」。启动器校验整批 JAR 后写入当前实例。离开模组页会取消未完成的安装，原有文件会保留。游戏或联机进行中可以浏览。
-
-CurseForge 使用官方 API。切换来源后，在窗口内输入 API Key 并点击「使用密钥」，密钥仅保留在本次启动器会话；也可以在启动前配置环境变量 `MCL_CURSEFORGE_API_KEY`。只有官方提供下载地址并允许第三方分发的文件可直接安装。 [CurseForge API 文档](https://docs.curseforge.com/rest-api/)
+打开「游戏版本 → 管理模组」，启动器会切换到当前实例的模组页。选择「在线下载」，可在 MCL 导入的 Fabric 或 Minecraft 1.20.1 Forge 整合包内搜索 Modrinth。搜索和版本选择按当前实例筛选。先点击「检查安装清单」，核对必需前置、可沿用的已安装文件和冲突，再点击「安装」。启动器先下载并校验整批 JAR，再写入当前实例。离开模组页会取消未完成的安装，原有文件会保留。游戏或联机进行中可以浏览。
 
 ## 游戏崩溃分析
 

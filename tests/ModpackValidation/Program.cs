@@ -311,7 +311,6 @@ Check(reopenedProfiles.Load(installedVanilla) == VersionLaunchProfile.Inherited
 GameCrashValidation.CheckEvidence(root);
 await GameCrashValidation.VerifyLaunchAsync(repairGame, installedVanilla);
 await OnlineModsValidation.RunAsync(root);
-await CurseForgeOnlineValidation.RunAsync(root);
 
 var diagnostic = new RoomDiagnostic(hosting: false, RoomRoute.Ipv6);
 const string secret = "MCL6/2600::7/45500/secret-invite";
