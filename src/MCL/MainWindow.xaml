@@ -640,7 +640,7 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <TextBlock Text="分配内存" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
-                                        <TextBlock Text="{Binding MemorySummary}" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding VersionMemorySummary}" FontWeight="SemiBold" Margin="0,4,0,0" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                         <TextBlock Text="本地版本" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
@@ -763,6 +763,8 @@
                                                         Click="InstallVersionJava_Click" IsEnabled="{Binding CanInteract}" Margin="0,0,8,4"
                                                         Visibility="{Binding VersionNeedsJava, Converter={StaticResource BoolVisibility}}"
                                                         ToolTip="从 Minecraft 官方下载运行环境，安装到 MCL 的专用目录。" />
+                                                <Button Content="独立版本设置" Click="EditVersionLaunch_Click" IsEnabled="{Binding CanOpenVersionFolder}"
+                                                        Height="44" Margin="0,0,8,4" />
                                             </WrapPanel>
                                             <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="4,11,4,0">
                                                 <StackPanel>

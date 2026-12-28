@@ -262,6 +262,46 @@ var knownRequests = fixture.Requests.Where(entry => entry.Key.Contains("piston-d
 Check((await minecraft.RepairAsync(installedVanilla, repairGame, null, default)).DownloadedFiles == 0
     && knownRequests.All(entry => fixture.Requests[entry.Key] == entry.Value), "A complete installation does not download its files again");
 
+var profileData = Path.Combine(root, "version-profile-data");
+var profiles = new VersionLaunchProfileStore(profileData);
+var sameIdElsewhere = cachedVersions.Single(candidate => candidate.Id == installedVanilla.Id);
+var profile = new VersionLaunchProfile(6144, VersionJavaMode.Custom, repairJar,
+    "-Dexample=\"test pack\" -XX:+UseG1GC", "--server \"example host\" --port 25565");
+profiles.Save(installedVanilla, profile);
+profiles.Save(sameIdElsewhere, new VersionLaunchProfile(3072, VersionJavaMode.Automatic));
+var reopenedProfiles = new VersionLaunchProfileStore(profileData);
+Check(reopenedProfiles.Load(installedVanilla) == profile && reopenedProfiles.Load(sameIdElsewhere).MemoryMb == 3072
+    && reopenedProfiles.Load(sourceVersion) == VersionLaunchProfile.Inherited, "Version launch profiles persist and isolate same-name installations");
+Check(VersionLaunchProfile.ParseMemory("") is null && VersionLaunchProfile.ParseMemory("65536") == 65536
+    && profile.EffectiveMemory(4096) == 6144 && VersionLaunchProfile.Inherited.EffectiveMemory(4096) == 4096,
+    "Version memory overrides independently and inherits the live global default");
+await Reject<InvalidDataException>(() => Task.FromResult(VersionLaunchProfile.ParseMemory("65537")), "Invalid version memory is rejected");
+await Reject<InvalidDataException>(() => Task.FromResult((profile with { JvmArguments = "-Xmx4G" }).ParseArguments()), "JVM options may not override version memory");
+await Reject<InvalidDataException>(() => Task.FromResult((profile with { GameArguments = "--server \"unfinished" }).ParseArguments()), "Unterminated argument quotes are rejected");
+Check((profile with { GameArguments = "--fixture \"{\\\"value\\\":\\\"with spaces\\\"}\" \"\"" }).ParseArguments()
+    .Game.SequenceEqual(new[] { "--fixture", """{"value":"with spaces"}""", "" }), "Escaped quotes and empty arguments are preserved");
+var chosenJava = new JavaInstallation(profile.JavaPath, 21, "21", true);
+Check(VersionLaunchProfile.FitsJava(chosenJava, 17, 6144)
+    && !VersionLaunchProfile.FitsJava(chosenJava with { Is64Bit = false }, 17, 6144)
+    && !VersionLaunchProfile.FitsJava(chosenJava with { MajorVersion = 8 }, 17, 1024),
+    "Custom Java enforces the selected version Java requirement and its memory limit");
+var launchInfo = GameLaunchService.BuildStartInfo(new LauncherSettings { GameDirectory = repairGame, MemoryMb = profile.EffectiveMemory(4096) },
+    installedVanilla, chosenJava, out var fixtureNatives, default, null, profile.ParseArguments());
+try
+{
+    var arguments = launchInfo.ArgumentList;
+    var main = arguments.IndexOf("net.minecraft.client.main.Main");
+    var jvmIndex = arguments.IndexOf("-Dexample=test pack");
+    Check(launchInfo.FileName == chosenJava.Path && !launchInfo.UseShellExecute && main > 0
+        && jvmIndex >= 0 && jvmIndex < main && arguments.Take(main).Contains("-Xmx6144M")
+        && arguments.Skip(main + 1).SequenceEqual(new[] { "--gameDir", repairGame, "--server", "example host", "--port", "25565" }),
+        "Process arguments preserve official options and use the selected Java, memory and argument boundaries");
+}
+finally { if (fixtureNatives is not null) Directory.Delete(fixtureNatives); }
+profiles.Save(installedVanilla, VersionLaunchProfile.Inherited);
+Check(reopenedProfiles.Load(installedVanilla) == VersionLaunchProfile.Inherited
+    && reopenedProfiles.Load(sameIdElsewhere).MemoryMb == 3072, "Reset removes only the chosen installation overrides");
+
 var diagnostic = new RoomDiagnostic(hosting: false, RoomRoute.Ipv6);
 const string secret = "MCL6/2600::7/45500/secret-invite";
 diagnostic.Record("检查 IPv6 直连");

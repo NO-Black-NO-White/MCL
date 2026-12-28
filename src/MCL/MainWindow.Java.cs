@@ -36,14 +36,13 @@ public partial class MainWindow
         }
     }
 
-    public string JavaSummary => SelectedVersion is { IsValid: true } version
-        ? FindMatchingJava(version.RequiredJava) is { } installation ? DescribeJava(installation)
-            : AutoMatchJava ? $"需要 Java {version.RequiredJava}" : "检查手动配置"
-        : "选择游戏版本后匹配";
+    public string JavaSummary => SelectedVersion is { IsValid: true } ? VersionJavaText : "选择游戏版本后匹配";
 
-    public bool VersionNeedsJava => SelectedVersion is { IsValid: true } version && FindMatchingJava(version.RequiredJava) is null;
+    public bool VersionNeedsJava => SelectedVersion is { IsValid: true } version
+        && _selectedLaunchProfile.JavaMode != VersionJavaMode.Custom && FindVersionJava(version) is null;
     public string VersionJavaText => SelectedVersion is { IsValid: true } version
-        ? FindMatchingJava(version.RequiredJava) is { } installation ? DescribeJava(installation) : $"缺少 Java {version.RequiredJava}"
+        ? _selectedLaunchProfile.JavaMode == VersionJavaMode.Custom ? "使用版本指定的 Java"
+            : FindVersionJava(version) is { } installation ? DescribeJava(installation) : $"缺少 Java {version.RequiredJava}"
         : "—";
     public string InstallJavaButtonText => SelectedVersion is { } version ? $"安装 Java {version.RequiredJava}" : "安装 Java";
 
@@ -63,15 +62,17 @@ public partial class MainWindow
 
     private static string DescribeJava(JavaInstallation java) => $"Java {java.MajorVersion} · {(java.Is64Bit ? "64" : "32")} 位";
 
-    private JavaInstallation? FindMatchingJava(int required) => AutoMatchJava
+    private JavaInstallation? FindVersionJava(GameVersion version) => FindMatchingJava(version.RequiredJava,
+        _selectedLaunchProfile.JavaMode == VersionJavaMode.Automatic || AutoMatchJava, _selectedLaunchProfile.EffectiveMemory(MemoryMb));
+
+    private JavaInstallation? FindMatchingJava(int required) => FindMatchingJava(required, AutoMatchJava, MemoryMb);
+
+    private JavaInstallation? FindMatchingJava(int required, bool automatic, int memoryMb) => automatic
         ? JavaDiscovery.Matches(_configuredJava, required) ? _configuredJava
             : _installedJava.FirstOrDefault(candidate => JavaDiscovery.Matches(candidate, required))
-        : ConfiguredJavaFits(required) ? _configuredJava
+        : _configuredJava is { } configured && VersionLaunchProfile.FitsJava(configured, required, memoryMb) ? configured
             : _installedJava.FirstOrDefault(candidate => JavaDiscovery.Matches(candidate, required)
                 && candidate.Path.Equals(JavaRuntimeInstaller.Executable(ManagedJavaRoot, required), StringComparison.OrdinalIgnoreCase));
-
-    private bool ConfiguredJavaFits(int major) => _configuredJava is { } java && java.MajorVersion >= major
-        && (java.Is64Bit || MemoryMb <= 1536);
 
     private string ManagedJavaRoot => JavaRuntimeInstaller.RuntimeRoot(_store.DataDirectory);
 
@@ -91,31 +92,43 @@ public partial class MainWindow
         NotifyJava();
     }
 
-    private async Task<JavaInstallation> ResolveJavaForLaunchAsync(GameVersion version, CancellationToken ct)
-        => await FindUsableJavaAsync(version.RequiredJava, ct)
-            ?? throw new GameLaunchProblemException($"「{version.DisplayName}」需要 Java {version.RequiredJava}。请安装对应版本或在「启动设置」选择已有的 Java。", LaunchFix.Java, version.RequiredJava);
-
-    private async Task<JavaInstallation?> FindUsableJavaAsync(int major, CancellationToken ct)
+    private async Task<JavaInstallation> ResolveJavaForLaunchAsync(GameVersion version, VersionLaunchProfile profile,
+        int memoryMb, CancellationToken ct)
     {
-        if (!AutoMatchJava)
+        if (profile.JavaMode == VersionJavaMode.Custom)
+        {
+            var java = await _javaDiscovery.InspectAsync(profile.JavaPath, ct);
+            if (java is not null && VersionLaunchProfile.FitsJava(java, version.RequiredJava, memoryMb)) return java;
+            throw new GameLaunchProblemException($"指定的 Java 无法用于此版本。请核对路径、Java {version.RequiredJava} 要求和 32 位 Java 的 1536 MB 上限。",
+                LaunchFix.VersionSettings);
+        }
+        return await FindUsableJavaAsync(version.RequiredJava, ct, profile.JavaMode == VersionJavaMode.Automatic || AutoMatchJava, memoryMb)
+            ?? throw new GameLaunchProblemException($"「{version.DisplayName}」需要 Java {version.RequiredJava}。请安装对应版本或检查 Java 设置。", LaunchFix.Java, version.RequiredJava);
+    }
+
+    private async Task<JavaInstallation?> FindUsableJavaAsync(int major, CancellationToken ct, bool automatic, int memoryMb)
+    {
+        if (!automatic)
         {
             _configuredJava = await _javaDiscovery.InspectAsync(JavaPath, ct);
             NotifyJava();
-            if (ConfiguredJavaFits(major)) return _configuredJava;
+            if (_configuredJava is { } configured && VersionLaunchProfile.FitsJava(configured, major, memoryMb)) return configured;
         }
 
-        var candidate = FindMatchingJava(major);
+        var candidate = FindMatchingJava(major, automatic, memoryMb);
         if (candidate is not null && await _javaDiscovery.InspectAsync(candidate.Path, ct) is { } verified
             && JavaDiscovery.Matches(verified, major))
             return verified;
 
         await ScanJavaAsync(ct);
-        return FindMatchingJava(major);
+        return FindMatchingJava(major, automatic, memoryMb);
     }
 
-    private async Task<JavaInstallation> EnsureJavaAsync(int major, IProgress<string> progress, CancellationToken ct)
+    private async Task<JavaInstallation> EnsureJavaAsync(int major, IProgress<string> progress, CancellationToken ct,
+        VersionLaunchProfile? profile = null)
     {
-        if (await FindUsableJavaAsync(major, ct) is { } existing) return existing;
+        if (await FindUsableJavaAsync(major, ct, profile?.JavaMode == VersionJavaMode.Automatic || AutoMatchJava,
+            profile?.EffectiveMemory(MemoryMb) ?? MemoryMb) is { } existing) return existing;
         var installer = new JavaRuntimeInstaller(_store.DataDirectory, _javaDiscovery);
         var installed = await Task.Run(() => installer.InstallAsync(major, progress, ct), ct);
         _installedJava = _installedJava.Where(item => !item.Path.Equals(installed.Path, StringComparison.OrdinalIgnoreCase))
@@ -136,7 +149,7 @@ public partial class MainWindow
         {
             var progress = new Progress<string>(message => { if (!_closing && IsBusy) StatusMessage = message; });
             StatusMessage = $"正在检查 64 位 Java {major}…";
-            var java = await EnsureJavaAsync(major, progress, _lifetime.Token);
+            var java = await EnsureJavaAsync(major, progress, _lifetime.Token, _versionLaunchProfiles.Load(version));
             if (_launchFailure is { } failure && failure.Directory == version.VersionDirectory && failure.Problem.Fix == LaunchFix.Java)
             {
                 _launchFailure = null;

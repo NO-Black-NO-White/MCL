@@ -1,6 +1,6 @@
 namespace MCL.Services;
 
-internal enum LaunchFix { Logs, Java, Repair, Memory, Modpack, Settings }
+internal enum LaunchFix { Logs, Java, Repair, Memory, Modpack, Settings, VersionSettings }
 
 internal sealed record LaunchProblem(string Message, LaunchFix Fix, int? JavaMajor = null);
 

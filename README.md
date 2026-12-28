@@ -93,6 +93,10 @@ dotnet run --project tests/MultiplayerValidation/MultiplayerValidation.csproj --
 
 IPv6 回环验证使用 `dotnet run --project tests/MultiplayerValidation/MultiplayerValidation.csproj -- --ipv6`。
 
+## 独立版本设置
+
+在「游戏版本」选中版本，点击「独立版本设置」。可单独指定最大内存和 Java，也可以附加 JVM 参数与游戏参数。内存留空时沿用全局内存。Java 可沿用全局设置、按版本自动匹配或指定本地程序。参数用空格或换行分隔，含空格的值可用双引号括起。点击「保存」后，下次启动该版本生效。本地启动、开房和加入房间均使用实际启动版本的设置。
+
 ## 管理和删除已有版本
 
 在「游戏版本」选择原版或由 MCL 导入的整合包，再点「检查并修复游戏」。MCL 按官方清单检查基础客户端、资源、依赖库与日志配置，只补齐缺失或损坏的官方文件。自定义版本配置、存档、模组和整合包加载器保留。启动失败时，页面底部会根据失败原因提供安装 Java、检查游戏文件、打开启动设置或查看日志的入口。

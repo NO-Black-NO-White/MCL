@@ -43,6 +43,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         _offlinePreview = offlinePreview;
         _store = new SettingsStore(dataDirectory);
+        _versionLaunchProfiles = new VersionLaunchProfileStore(_store.DataDirectory);
         _appearanceStore = new LauncherAppearanceStore(_store.DataDirectory);
         _launcherAppearance = _appearanceStore.Load();
         MotionSettings.Current.SetReduceMotion(ReduceMotion);
@@ -92,7 +93,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     public string PlayerName { get => _playerName; set { if (Set(ref _playerName, value)) { NotifySettingsChanged(); Notify(nameof(SelectedVersionDescription)); } } }
-    public int MemoryMb { get => _memoryMb; set { if (Set(ref _memoryMb, value)) { NotifySettingsChanged(); Notify(nameof(MemorySummary), nameof(SystemMemorySummary), nameof(MemoryUsagePercent)); NotifyJava(); } } }
+    public int MemoryMb { get => _memoryMb; set { if (Set(ref _memoryMb, value)) { NotifySettingsChanged(); Notify(nameof(MemorySummary), nameof(VersionMemorySummary), nameof(SystemMemorySummary), nameof(MemoryUsagePercent)); NotifyJava(); } } }
     public string MemorySummary => $"{MemoryMb:N0} MB";
     private static long TotalSystemMemoryMb
     {
@@ -112,6 +113,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         set
         {
             if (!Set(ref _selectedVersion, value)) return;
+            ReadSelectedVersionProfile();
             Notify(nameof(SelectedVersionTitle), nameof(SelectedVersionDescription), nameof(CanLaunch));
             NotifyLaunchProblem();
             NotifyVersionManagement();
@@ -381,8 +383,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private async Task LaunchGameCoreAsync(GameVersion version, CancellationToken ct, bool joiningFriend)
     {
         var settings = SnapshotSettings();
+        var (profile, arguments) = ReadVersionLaunch(version);
+        settings.MemoryMb = profile.EffectiveMemory(settings.MemoryMb);
         StatusMessage = "正在检查 Java 和本地游戏文件…";
-        var java = await ResolveJavaForLaunchAsync(version, ct);
+        var java = await ResolveJavaForLaunchAsync(version, profile, settings.MemoryMb, ct);
         _log.Info($"版本 {version.Id} 使用 {DescribeJava(java)}（{java.Path}）。");
         SaveCurrentSettings();
         LocalAppearanceLaunch? appearance = null;
@@ -401,8 +405,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         BeginScreenshotSession(version);
         try
         {
-            if (appearance is null) await _launcher.LaunchAsync(settings, version, java, ct, joiningFriend);
-            else await _launcher.LaunchWithAppearanceAsync(settings, version, java, appearance, ct, joiningFriend);
+            await _launcher.LaunchVersionAsync(settings, version, java, arguments, appearance, ct, joiningFriend);
         }
         catch { _runningGame = null; _runningForGuest = false; _screenshotSession = null; throw; }
         RememberLaunch(settings.GameDirectory, version.Id);

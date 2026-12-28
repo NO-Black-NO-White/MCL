@@ -20,14 +20,10 @@ public sealed class GameLaunchService(LogService log) : IDisposable
 
     public Task LaunchAsync(LauncherSettings settings, GameVersion version, JavaInstallation java, CancellationToken ct = default,
         bool joiningFriend = false)
-        => LaunchCoreAsync(settings, version, java, ct, joiningFriend, null);
+        => LaunchVersionAsync(settings, version, java, VersionLaunchArguments.Empty, null, ct, joiningFriend);
 
-    internal Task LaunchWithAppearanceAsync(LauncherSettings settings, GameVersion version, JavaInstallation java,
-        LocalAppearanceLaunch appearance, CancellationToken ct, bool joiningFriend)
-        => LaunchCoreAsync(settings, version, java, ct, joiningFriend, appearance);
-
-    private async Task LaunchCoreAsync(LauncherSettings settings, GameVersion version, JavaInstallation java, CancellationToken ct,
-        bool joiningFriend, LocalAppearanceLaunch? appearance)
+    internal async Task LaunchVersionAsync(LauncherSettings settings, GameVersion version, JavaInstallation java,
+        VersionLaunchArguments extraArguments, LocalAppearanceLaunch? appearance, CancellationToken ct, bool joiningFriend)
     {
         lock (_gate)
         {
@@ -39,7 +35,7 @@ public sealed class GameLaunchService(LogService log) : IDisposable
         string? nativeDirectory = null;
         try
         {
-            var startInfo = await Task.Run(() => BuildStartInfo(settings, version, java, out nativeDirectory, ct, appearance), ct).ConfigureAwait(false);
+            var startInfo = await Task.Run(() => BuildStartInfo(settings, version, java, out nativeDirectory, ct, appearance, extraArguments), ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             var process = new Process { StartInfo = startInfo };
             try
@@ -67,9 +63,9 @@ public sealed class GameLaunchService(LogService log) : IDisposable
         }
     }
 
-    private static ProcessStartInfo BuildStartInfo(LauncherSettings settings, GameVersion version, JavaInstallation java,
+    internal static ProcessStartInfo BuildStartInfo(LauncherSettings settings, GameVersion version, JavaInstallation java,
         out string? nativeDirectory, CancellationToken ct,
-        LocalAppearanceLaunch? appearance)
+        LocalAppearanceLaunch? appearance, VersionLaunchArguments extraArguments)
     {
         nativeDirectory = null;
         ct.ThrowIfCancellationRequested();
@@ -77,7 +73,8 @@ public sealed class GameLaunchService(LogService log) : IDisposable
         if (!string.IsNullOrWhiteSpace(version.InheritsFrom) && version.ModpackName is null)
             throw new NotSupportedException("当前支持独立原版和由 MCL 导入的整合包。其他启动器的继承版本暂不支持。");
         if (!MinecraftMetadata.IsValidLocalPlayerName(settings.PlayerName)) throw new InvalidDataException("本地玩家名称需为 1–16 位英文字母、数字或下划线。");
-        if (settings.MemoryMb is < 512 or > 65536) throw new InvalidDataException("游戏内存需要在 512–65536 MB 之间。");
+        if (settings.MemoryMb is < VersionLaunchProfile.MinMemoryMb or > VersionLaunchProfile.MaxMemoryMb)
+            throw new InvalidDataException("游戏内存需要在 512–65536 MB 之间。");
         if (!java.Is64Bit && settings.MemoryMb > 1536)
             throw new GameLaunchProblemException("当前 Java 为 32 位，请改用 64 位 Java 或降低分配内存。", LaunchFix.Java, version.RequiredJava);
         if (!File.Exists(java.Path)) throw new GameLaunchProblemException("找不到所选 Java，请补装或重新选择。", LaunchFix.Java, version.RequiredJava);
@@ -270,6 +267,7 @@ public sealed class GameLaunchService(LogService log) : IDisposable
         // The settings value wins over any memory values bundled with local metadata.
         foreach (var argument in jvmArguments.Where(argument => !argument.StartsWith("-Xmx", StringComparison.Ordinal) && !argument.StartsWith("-Xms", StringComparison.Ordinal)))
             info.ArgumentList.Add(MinecraftMetadata.Expand(argument, replacements));
+        foreach (var argument in extraArguments.Jvm) info.ArgumentList.Add(argument);
         info.ArgumentList.Add("-Xmx" + settings.MemoryMb + "M");
         // Java otherwise uses the Windows locale for redirected streams on some JDKs.
         // Current and legacy property names keep logs consistent across Java releases.
@@ -293,6 +291,7 @@ public sealed class GameLaunchService(LogService log) : IDisposable
         }
         info.ArgumentList.Add(mainClass ?? throw new InvalidDataException("版本缺少启动入口。"));
         foreach (var argument in gameArguments) info.ArgumentList.Add(MinecraftMetadata.Expand(argument, replacements));
+        foreach (var argument in extraArguments.Game) info.ArgumentList.Add(argument);
         ct.ThrowIfCancellationRequested();
         return info;
     }

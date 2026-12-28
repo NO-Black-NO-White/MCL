@@ -27,6 +27,7 @@ public partial class MainWindow
     public string LaunchProblemText => SelectedProblem?.Message ?? "";
     public string LaunchProblemAction => SelectedProblem switch
     {
+        { Fix: LaunchFix.VersionSettings } => "打开独立版本设置",
         { Fix: LaunchFix.Java, JavaMajor: { } major } => $"安装 Java {major}",
         { Fix: LaunchFix.Java or LaunchFix.Memory } => "打开启动设置",
         { Fix: LaunchFix.Settings } => "选择游戏文件夹",
@@ -40,6 +41,10 @@ public partial class MainWindow
     {
         if (_closing || Dispatcher.HasShutdownStarted) return;
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => OnGameFailed(version, problem)); return; }
+        if (problem is { Fix: LaunchFix.Java or LaunchFix.Memory, JavaMajor: null }
+            && SelectedVersion?.VersionDirectory == version.VersionDirectory
+            && _selectedLaunchProfile != VersionLaunchProfile.Inherited)
+            problem = problem with { Fix = LaunchFix.VersionSettings };
         _launchFailure = (version.VersionDirectory, problem);
         NotifyLaunchProblem();
     }
@@ -53,7 +58,9 @@ public partial class MainWindow
     private async void LaunchProblemAction_Click(object sender, RoutedEventArgs e)
     {
         if (IsBusy || SelectedVersion is not { } version || SelectedProblem is not { } problem) return;
-        if (problem is { Fix: LaunchFix.Java, JavaMajor: { } major })
+        if (problem.Fix == LaunchFix.VersionSettings)
+            EditVersionLaunch(version);
+        else if (problem is { Fix: LaunchFix.Java, JavaMajor: { } major })
             await InstallJavaForVersionAsync(version, major);
         else if (problem.Fix is LaunchFix.Java or LaunchFix.Memory)
             SettingsNav.IsChecked = true;
