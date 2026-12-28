@@ -20,7 +20,7 @@ internal sealed class JavaRuntimeInstaller(string dataDirectory, JavaDiscovery d
     internal async Task<JavaInstallation> InstallAsync(int major, IProgress<string>? progress, CancellationToken ct)
     {
         if (RuntimeInformation.ProcessArchitecture != Architecture.X64)
-            throw new NotSupportedException("当前仅支持自动安装 Windows x64 Java，请在启动设置中选择已有的 Java。");
+            throw new NotSupportedException("当前仅支持自动安装 Windows x64 Java，请在「全局设置」中选择已有的 Java。");
 
         var root = ModpackPaths.SafeTarget(dataDirectory, "java-runtimes");
         Directory.CreateDirectory(root);
@@ -84,7 +84,7 @@ internal sealed class JavaRuntimeInstaller(string dataDirectory, JavaDiscovery d
             .ThenByDescending(candidate => candidate.Item.GetProperty("version").GetProperty("released").GetDateTimeOffset())
             .FirstOrDefault();
         if (selected.Item.ValueKind == JsonValueKind.Undefined)
-            throw new NotSupportedException($"Minecraft 官方清单暂未提供 Windows x64 Java {major}。可在启动设置中指定已有的 Java。");
+            throw new NotSupportedException($"Minecraft 官方清单暂未提供 Windows x64 Java {major}。可在「全局设置」中指定已有的 Java。");
         var manifest = selected.Item.GetProperty("manifest");
         return (VerifiedDownloader.CheckedUri(manifest.GetProperty("url").GetString()!), CheckedDigest(manifest));
     }

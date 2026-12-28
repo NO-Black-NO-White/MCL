@@ -15,7 +15,7 @@ public sealed partial class ModpackImportService
         var java = string.IsNullOrWhiteSpace(javaPath) ? null : await discovery.InspectAsync(javaPath, ct).ConfigureAwait(false);
         if (java is not { Is64Bit: true, MajorVersion: >= 17 })
             java = (await discovery.FindAsync(ct).ConfigureAwait(false)).FirstOrDefault(candidate => candidate is { Is64Bit: true, MajorVersion: >= 17 });
-        if (java is null) throw new InvalidDataException("安装 Forge 需要 64 位 Java 17 或更高版本。请在启动设置中选择 Java。");
+        if (java is null) throw new InvalidDataException("安装 Forge 需要 64 位 Java 17 或更高版本。请在「全局设置」中选择 Java。");
 
         var forgeRoot = ModpackPaths.SafeTarget(staging, ".mcl-forge");
         var baseCopy = ModpackPaths.SafeTarget(forgeRoot, $"versions/{minecraft}");

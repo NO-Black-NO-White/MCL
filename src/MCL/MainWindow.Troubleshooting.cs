@@ -29,7 +29,7 @@ public partial class MainWindow
     {
         { Fix: LaunchFix.VersionSettings } => "打开独立版本设置",
         { Fix: LaunchFix.Java, JavaMajor: { } major } => $"安装 Java {major}",
-        { Fix: LaunchFix.Java or LaunchFix.Memory } => "打开启动设置",
+        { Fix: LaunchFix.Java or LaunchFix.Memory } => "打开全局设置",
         { Fix: LaunchFix.Settings } => "选择游戏文件夹",
         { Fix: LaunchFix.Repair } when SelectedVersion is { } version && SupportsRepair(version) => "检查并修复",
         _ => "查看运行日志"

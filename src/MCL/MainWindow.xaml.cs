@@ -225,7 +225,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         FooterSaveButton.Visibility = page == "Settings" ? Visibility.Visible : Visibility.Collapsed;
         var fillsViewport = page is "Versions" or "Logs";
         PageScroll.VerticalScrollBarVisibility = fillsViewport ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
-        PageTitle = page switch { "Versions" => "游戏版本", "Downloads" => "下载游戏", "Modpacks" => "导入整合包", "Multiplayer" => "好友联机", "Appearance" => "本地角色", "Settings" => "启动设置", "LauncherSettings" => "启动器设置", "Logs" => "运行日志", _ => "首页" };
+        PageTitle = page switch { "Versions" => "游戏版本", "Downloads" => "下载游戏", "Modpacks" => "导入整合包", "Multiplayer" => "好友联机", "Appearance" => "本地角色", "Settings" => "全局设置", "LauncherSettings" => "启动器设置", "Logs" => "运行日志", _ => "首页" };
         if (changed)
         {
             ClearThemeReveal();
@@ -260,7 +260,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void ShowVersions_Click(object sender, RoutedEventArgs e) => VersionsNav.IsChecked = true;
     private void ShowModpacks_Click(object sender, RoutedEventArgs e) => OpenModpacks();
-    private void ShowSettings_Click(object sender, RoutedEventArgs e) => SettingsNav.IsChecked = true;
     private void ShowAppearance_Click(object sender, RoutedEventArgs e) => AppearanceNav.IsChecked = true;
     private void ActivityPill_Click(object sender, RoutedEventArgs e)
     {
@@ -349,7 +348,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _store.Save(ValidateSettings(settings));
         _savedPreferences = settings.PreferenceSnapshot();
         NotifySettingsChanged();
-        _log.Info("启动设置已保存。");
+        _log.Info("全局设置已保存。");
     }
 
     private async void Launch_Click(object sender, RoutedEventArgs e)
@@ -576,7 +575,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (HasUnsavedSettings) throw new InvalidOperationException("Loading existing settings must not mark them as edited.");
         IsBusy = true;
         SettingsPage.UpdateLayout();
-        if (SettingsPage.IsEnabled || HomeVersionPicker.IsEnabled || VersionList.IsEnabled || RemoteVersionList.IsEnabled || LaunchSelectedVersionButton.IsEnabled
+        if (SettingsPage.IsEnabled || HomeVersionPicker.IsEnabled || HomeVersionSettingsButton.IsEnabled
+            || VersionList.IsEnabled || RemoteVersionList.IsEnabled || LaunchSelectedVersionButton.IsEnabled
             || CanStop || CanInstall) throw new InvalidOperationException("Input must be disabled while a task is active.");
         IsBusy = false;
         foreach (var page in new[] { "Versions", "Downloads", "Modpacks", "Multiplayer", "Appearance", "Settings", "LauncherSettings", "Logs", "Home" })
@@ -587,6 +587,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         if (HomeVersionPicker.Items.Count != Versions.Count || HomeVersionPicker.IsEnabled != (Versions.Count > 0))
             throw new InvalidOperationException("Home version picker must show the installed versions.");
+        if (HomeVersionSettingsButton.IsEnabled != (SelectedVersion is not null))
+            throw new InvalidOperationException("Home version settings must require a selected version.");
         if (SelectedVersion is { } homeSelection && Versions.FirstOrDefault(version => version != homeSelection) is { } homeAlternative)
         {
             HomeVersionPicker.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, homeAlternative);

@@ -320,7 +320,7 @@
                     <RadioButton x:Name="MultiplayerNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Multiplayer" Checked="Navigation_Checked" Content="好友联机" CommandParameter="{StaticResource LinkIcon}" />
                     <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="10,6,10,10" />
                     <RadioButton x:Name="AppearanceNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Appearance" Checked="Navigation_Checked" Content="本地角色" CommandParameter="{StaticResource AccountIcon}" />
-                    <RadioButton x:Name="SettingsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Settings" Checked="Navigation_Checked" Content="启动设置" CommandParameter="{StaticResource SettingsIcon}" />
+                    <RadioButton x:Name="SettingsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Settings" Checked="Navigation_Checked" Content="全局设置" CommandParameter="{StaticResource SettingsIcon}" />
                     <RadioButton x:Name="LauncherSettingsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="LauncherSettings" Checked="Navigation_Checked" Content="{Binding LauncherSettingsNavText}" CommandParameter="{StaticResource ThemeIcon}" />
                     <RadioButton x:Name="LogsNav" Style="{StaticResource NavigationButton}" GroupName="Navigation" Tag="Logs" Checked="Navigation_Checked" Content="运行日志" CommandParameter="{StaticResource LogsIcon}" />
                 </StackPanel>
@@ -646,7 +646,8 @@
                                         <TextBlock Text="本地版本" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
                                         <TextBlock Text="{Binding VersionCountLabel}" FontWeight="SemiBold" Margin="0,4,0,0" />
                                     </StackPanel>
-                                    <Button Grid.Column="3" Content="启动设置  →" Click="ShowSettings_Click" VerticalAlignment="Center" Padding="14,9" />
+                                    <Button x:Name="HomeVersionSettingsButton" Grid.Column="3" Content="独立版本设置" Click="EditVersionLaunch_Click"
+                                            IsEnabled="{Binding CanEditVersionLaunch}" VerticalAlignment="Center" Padding="14,9" />
                                 </Grid>
                             </Border>
                         </Grid>
@@ -763,7 +764,7 @@
                                                         Click="InstallVersionJava_Click" IsEnabled="{Binding CanInteract}" Margin="0,0,8,4"
                                                         Visibility="{Binding VersionNeedsJava, Converter={StaticResource BoolVisibility}}"
                                                         ToolTip="从 Minecraft 官方下载运行环境，安装到 MCL 的专用目录。" />
-                                                <Button Content="独立版本设置" Click="EditVersionLaunch_Click" IsEnabled="{Binding CanOpenVersionFolder}"
+                                                <Button Content="独立版本设置" Click="EditVersionLaunch_Click" IsEnabled="{Binding CanEditVersionLaunch}"
                                                         Height="44" Margin="0,0,8,4" />
                                             </WrapPanel>
                                             <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="4,11,4,0">

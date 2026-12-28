@@ -12,6 +12,7 @@ public partial class MainWindow
     private string? _versionProfileReadError;
 
     public string VersionMemorySummary => $"{_selectedLaunchProfile.EffectiveMemory(MemoryMb):N0} MB";
+    public bool CanEditVersionLaunch => !IsBusy && SelectedVersion is not null;
 
     private void ReadSelectedVersionProfile()
     {
@@ -31,7 +32,7 @@ public partial class MainWindow
 
     private void EditVersionLaunch_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsBusy && SelectedVersion is { } version) EditVersionLaunch(version);
+        if (CanEditVersionLaunch && SelectedVersion is { } version) EditVersionLaunch(version);
     }
 
     private void EditVersionLaunch(GameVersion version)
