@@ -20,7 +20,7 @@ internal static class ModInstallTransaction
         Recover(runtime, stage);
     }
 
-    internal static async Task InstallAsync(ModrinthClient client, string runtime, ModInstallPlan plan, Func<bool> canWrite,
+    internal static async Task InstallAsync(IOnlineModSource client, string runtime, ModInstallPlan plan, Func<bool> canWrite,
         IProgress<string>? progress, CancellationToken ct)
     {
         var downloads = plan.Downloads.ToArray();
@@ -34,15 +34,17 @@ internal static class ModInstallTransaction
         var files = Directory.CreateDirectory(ModpackPaths.SafeTarget(stage, Files)).FullName;
         try
         {
+            var journal = new List<JournalEntry>(downloads.Length);
             for (var index = 0; index < downloads.Length; index++)
             {
                 var file = downloads[index].File;
                 progress?.Report($"正在下载并校验 {index + 1}/{downloads.Length} · {file.FileName}");
-                await client.DownloadAsync(file, ModPath(files, file.FileName), ct).ConfigureAwait(false);
+                var digest = await client.DownloadAsync(file, ModPath(files, file.FileName), ct).ConfigureAwait(false);
+                journal.Add(new JournalEntry(file.FileName, file.Size, digest));
             }
 
             progress?.Report("正在核对当前模组和安装文件…");
-            var current = await ModrinthPlanner.ScanAsync(runtime, plan.Target, ct).ConfigureAwait(false);
+            var current = await OnlineModPlanner.ScanAsync(runtime, plan.Target, ct).ConfigureAwait(false);
             if (current.Count != plan.Inventory.Count || current.Any(item =>
                 !plan.Inventory.TryGetValue(item.Mod.FileName, out var hash) || !hash.Equals(item.Hash, StringComparison.OrdinalIgnoreCase)))
                 throw new IOException("模组文件已改变，请重新检查安装清单。");
@@ -62,7 +64,6 @@ internal static class ModInstallTransaction
             }
 
             EnsureCanWrite(canWrite);
-            var journal = downloads.Select(entry => new JournalEntry(entry.File.FileName, entry.File.Size, entry.File.Sha512)).ToArray();
             var temporary = ModpackPaths.SafeTarget(stage, "pending.tmp");
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
             {
@@ -112,7 +113,7 @@ internal static class ModInstallTransaction
                 journal = JsonSerializer.Deserialize<JournalEntry[]>(input) ?? throw new InvalidDataException("恢复记录为空。");
             }
             catch (JsonException ex) { throw new InvalidDataException("模组安装恢复记录受损。", ex); }
-            if (journal.Length is < 1 or > 64 || journal.Any(entry => entry is null || entry.Size is < 1 or > ModrinthClient.MaxJarBytes
+            if (journal.Length is < 1 or > 64 || journal.Any(entry => entry is null || entry.Size is < 1 or > OnlineModDownload.MaxJarBytes
                 || !ModpackPaths.IsHex(entry.Sha512, 128)))
                 throw new InvalidDataException("模组安装恢复记录无效。");
 

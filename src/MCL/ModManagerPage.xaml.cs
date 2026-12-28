@@ -23,7 +23,7 @@ public partial class ModManagerPage : UserControl, INotifyPropertyChanged, IDisp
         _owner = owner;
         _runtime = runtime;
         _forge = version.ModpackLoader?.StartsWith("Forge ", StringComparison.Ordinal) == true;
-        _target = ModrinthTarget.For(version);
+        _target = OnlineModTarget.For(version);
         InitializeComponent();
         PackTitle.Text = version.DisplayName;
         InstanceLabel.Text = $"Minecraft {version.ModpackMinecraft} · {(_forge ? version.ModpackLoader : $"Fabric {version.ModpackLoader}")}";

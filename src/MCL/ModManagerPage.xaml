@@ -81,10 +81,31 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <DockPanel Margin="0,0,0,10">
-                        <Button x:Name="SearchOnlineButton" DockPanel.Dock="Right" Content="搜索 Modrinth" Click="SearchOnline_Click" Margin="8,0,0,0" />
-                        <TextBox x:Name="OnlineQuery" MaxLength="120" KeyDown="OnlineQuery_KeyDown" AutomationProperties.Name="搜索 Modrinth 模组" />
-                    </DockPanel>
+                    <StackPanel Margin="0,0,0,10">
+                        <DockPanel>
+                            <ComboBox x:Name="OnlineSource" DockPanel.Dock="Left" Width="132" Margin="0,0,8,0"
+                                      Style="{DynamicResource HomePicker}" Padding="10,8"
+                                      Tag="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}"
+                                      SelectedIndex="0" SelectionChanged="OnlineSource_Changed"
+                                      AutomationProperties.Name="模组下载来源">
+                                <ComboBoxItem Content="Modrinth" />
+                                <ComboBoxItem Content="CurseForge" />
+                            </ComboBox>
+                            <Button x:Name="SearchOnlineButton" DockPanel.Dock="Right" Content="搜索 Modrinth" Click="SearchOnline_Click" Margin="8,0,0,0" />
+                            <TextBox x:Name="OnlineQuery" MaxLength="120" KeyDown="OnlineQuery_KeyDown" AutomationProperties.Name="搜索在线模组" />
+                        </DockPanel>
+                        <DockPanel x:Name="CurseForgeKeyPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                            <Label DockPanel.Dock="Left" Target="{Binding ElementName=CurseForgeKey}" Padding="0,0,8,0"
+                                   Content="CurseForge API Key" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                            <Button x:Name="UseCurseForgeKey" DockPanel.Dock="Right" Content="使用密钥" Click="UseCurseForgeKey_Click" Margin="8,0,0,0" />
+                            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource InputBorderBrush}"
+                                    BorderThickness="1" CornerRadius="8">
+                                <PasswordBox x:Name="CurseForgeKey" MaxLength="2048" Padding="8,5"
+                                             Background="Transparent" Foreground="{DynamicResource TextBrush}"
+                                             BorderThickness="0" KeyDown="CurseForgeKey_KeyDown" />
+                            </Border>
+                        </DockPanel>
+                    </StackPanel>
                     <Grid Grid.Row="1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="1.05*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" />
@@ -97,6 +118,13 @@
                             </DockPanel>
                             <ListBox x:Name="OnlineResults" local:SmoothScroll.IsEnabled="True" SelectionChanged="OnlineResults_Changed"
                                      AutomationProperties.Name="在线搜索结果" VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ListBox.Template>
+                                    <ControlTemplate TargetType="ListBox">
+                                        <ScrollViewer Focusable="False" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsPresenter />
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ListBox.Template>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <DockPanel>
@@ -116,7 +144,9 @@
                                 <StackPanel DockPanel.Dock="Top">
                                     <TextBlock x:Name="OnlineProjectTitle" Text="选择一个模组" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap" />
                                     <Label Target="{Binding ElementName=OnlineVersions}" Content="兼容版本" Foreground="{DynamicResource TextBrush}" Padding="0,8,0,4" />
-                                    <ComboBox x:Name="OnlineVersions" DisplayMemberPath="Label" SelectionChanged="OnlineVersion_Changed" />
+                                    <ComboBox x:Name="OnlineVersions" DisplayMemberPath="Label" SelectionChanged="OnlineVersion_Changed"
+                                              Style="{DynamicResource HomePicker}" Padding="10,6"
+                                              Tag="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}" />
                                     <WrapPanel Margin="0,9,0,10">
                                         <Button x:Name="PlanButton" Content="检查安装清单" Click="PlanOnline_Click" IsEnabled="False" />
                                         <Button x:Name="InstallButton" Content="安装" Style="{StaticResource PrimaryButton}"

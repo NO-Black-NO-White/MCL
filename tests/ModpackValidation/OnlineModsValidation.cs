@@ -10,11 +10,11 @@ internal static class OnlineModsValidation
     internal static async Task RunAsync(string root)
     {
         var runtime = Directory.CreateDirectory(Path.Combine(root, "online-mods-instance")).FullName;
-        var target = new ModrinthTarget("1.20.1", "fabric");
+        var target = new OnlineModTarget("1.20.1", "fabric");
         using var fixture = new Fixture();
         using var http = new HttpClient(fixture);
         var client = new ModrinthClient(http);
-        var planner = new ModrinthPlanner(client, target, runtime);
+        var planner = new OnlineModPlanner(client, target, runtime);
         var mods = Path.Combine(runtime, "mods");
 
         var results = await client.SearchAsync(target, "test mod", 20, default);
@@ -69,9 +69,9 @@ internal static class OnlineModsValidation
             "Interrupted commits are rolled back without modifying existing JARs.");
 
         var forgeRuntime = Directory.CreateDirectory(Path.Combine(root, "online-forge-instance")).FullName;
-        var forgeTarget = new ModrinthTarget("1.20.1", "forge");
+        var forgeTarget = new OnlineModTarget("1.20.1", "forge");
         var forgeVersion = (await client.VersionsAsync(forgeTarget, "rootmod", default)).Single();
-        var forgePlan = await new ModrinthPlanner(client, forgeTarget, forgeRuntime).PlanAsync(forgeVersion, default);
+        var forgePlan = await new OnlineModPlanner(client, forgeTarget, forgeRuntime).PlanAsync(forgeVersion, default);
         Require(forgeVersion.Id == "rootForge" && forgePlan.Conflicts.Count == 0, "Forge selects its own compatible file.");
         await ModInstallTransaction.InstallAsync(client, forgeRuntime, forgePlan, () => true, null, default);
         Require(InstalledMods.Read(forgeRuntime, true, default).Single().ModIds.SequenceEqual(new[] { "main_mod" }),
@@ -94,7 +94,7 @@ internal static class OnlineModsValidation
     private sealed class Fixture : HttpMessageHandler
     {
         private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-        private readonly Dictionary<string, ModrinthVersion> _versions = [];
+        private readonly Dictionary<string, OnlineModVersion> _versions = [];
         private readonly Dictionary<string, byte[]> _files = [];
         internal bool RequestedExactFacets { get; private set; }
         internal string? CorruptFile { get; set; }
@@ -118,9 +118,9 @@ internal static class OnlineModsValidation
             Add("race", "raceV", "race_mod", []);
         }
 
-        private static ModrinthDependency Required(string project, string? version = null) => new(project, version, null, "required");
+        private static OnlineModDependency Required(string project, string? version = null) => new(project, version, null, "required");
 
-        private void Add(string project, string id, string modId, ModrinthDependency[] dependencies,
+        private void Add(string project, string id, string modId, OnlineModDependency[] dependencies,
             string minecraft = "1.20.1", string loader = "fabric", string channel = "release")
         {
             var file = id + ".jar";
@@ -129,7 +129,7 @@ internal static class OnlineModsValidation
             var hashes = new Dictionary<string, string> { ["sha512"] = Convert.ToHexString(SHA512.HashData(payload)).ToLowerInvariant() };
             _versions[id] = new(id, project, id, id, channel, DateTimeOffset.UnixEpoch,
                 [minecraft], [loader], null, dependencies,
-                [new ModrinthFile(file, $"https://cdn.modrinth.com/data/{file}", payload.Length, true, hashes, null)]);
+                [new OnlineModFile(file, $"https://cdn.modrinth.com/data/{file}", payload.Length, true, hashes, null)]);
         }
 
         internal static byte[] Jar(string modId, string version = "1.0", string loader = "fabric")
@@ -161,7 +161,7 @@ internal static class OnlineModsValidation
                 var q = Uri.UnescapeDataString(uri.Query);
                 RequestedExactFacets = q.Contains("versions:1.20.1") && q.Contains("categories:fabric")
                     && q.Contains("project_type:mod") && q.Contains("query=test mod") && q.Contains("offset=20");
-                data = new ModrinthSearch([new("rootmod", "Fixture Mod", "Description", "required", ["client_or_server"], null),
+                data = new OnlineModSearch([new("rootmod", "Fixture Mod", "Description", "required", ["client_or_server"], null),
                     new("serverMod", "Server", "Description", "unsupported", ["server_only"], null)], 48);
             }
             else if (path[2] == "project") data = _versions.Values.Where(version => version.ProjectId == path[3]).ToArray();

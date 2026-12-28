@@ -11,6 +11,7 @@ public partial class MainWindow
     private readonly VersionManagementService _versionManager;
     private bool _isDeletingVersion;
     private CancellationTokenSource? _modInstallCancellation;
+    internal string? CurseForgeApiKey { get; set; }
     internal bool CanModifyManagedMods => !IsBusy && CanWriteManagedMods;
     private bool CanWriteManagedMods => !_closing && !IsGameRunning && !_launcher.IsRunning
         && !MultiplayerActive && !IsInstalling && !PackInProgress && !IsDownloadingUpdate;
@@ -116,7 +117,7 @@ public partial class MainWindow
         page.Dispose();
     }
 
-    internal async Task InstallManagedModsAsync(ModrinthClient client, string runtime, ModInstallPlan plan,
+    internal async Task InstallManagedModsAsync(IOnlineModSource client, string runtime, ModInstallPlan plan,
         IProgress<string> progress, CancellationToken ct)
     {
         if (!CanModifyManagedMods) throw new InvalidOperationException("请等待游戏、联机或当前任务结束后再安装模组。");
