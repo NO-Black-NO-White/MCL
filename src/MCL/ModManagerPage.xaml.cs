@@ -10,7 +10,7 @@ public partial class ModManagerPage : UserControl, INotifyPropertyChanged, IDisp
 {
     private readonly MainWindow _owner;
     private readonly string _runtime;
-    private readonly bool _forge;
+    private readonly string _loader;
     private readonly CancellationTokenSource _lifetime = new();
     private List<InstalledMod> _mods = [];
     private bool _loaded;
@@ -22,11 +22,11 @@ public partial class ModManagerPage : UserControl, INotifyPropertyChanged, IDisp
     {
         _owner = owner;
         _runtime = runtime;
-        _forge = version.ModpackLoader?.StartsWith("Forge ", StringComparison.Ordinal) == true;
+        _loader = ModrinthTarget.For(version)?.Loader ?? "fabric";
         _target = ModrinthTarget.For(version);
         InitializeComponent();
         PackTitle.Text = version.DisplayName;
-        InstanceLabel.Text = $"Minecraft {version.ModpackMinecraft} · {(_forge ? version.ModpackLoader : $"Fabric {version.ModpackLoader}")}";
+        InstanceLabel.Text = $"Minecraft {version.ModpackMinecraft} · {ModpackLoader.Display(version.ModpackLoader!)}";
         OnlineTab.IsEnabled = _target is not null;
         _onlineReady = true;
         _owner.PropertyChanged += OwnerActivityChanged;
@@ -55,7 +55,7 @@ public partial class ModManagerPage : UserControl, INotifyPropertyChanged, IDisp
 
     private async Task ReloadAsync(CancellationToken ct)
     {
-        _mods = await Task.Run(() => InstalledMods.Read(_runtime, _forge, ct), ct);
+        _mods = await Task.Run(() => InstalledMods.Read(_runtime, _loader, ct), ct);
         ct.ThrowIfCancellationRequested();
         _loaded = true;
         Filter();

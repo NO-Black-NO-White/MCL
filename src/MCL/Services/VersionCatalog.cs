@@ -44,11 +44,13 @@ public sealed class VersionCatalog
                     var kind = IdentifyKind(root, id);
                     var requiredJava = MinecraftMetadata.RequiredJava(root);
                     ModpackInstance? instance = null;
+                    string? loader = null;
                     if (issue is null && root.TryGetProperty(ModpackPaths.InstanceKey, out var pack))
                     {
                         instance = pack.Deserialize<ModpackInstance>() ?? throw new InvalidDataException("缺少整合包实例配置。");
                         ModpackPaths.CheckInstance(id, inheritsFrom, GetString(root, "mainClass"), instance);
-                        kind = instance.Forge is not null ? "Forge 整合包" : instance.Fabric is null ? "原版整合包" : "Fabric 整合包";
+                        loader = ModpackLoader.Label(instance.Forge, instance.Fabric, instance.NeoForge, instance.Quilt);
+                        kind = $"{loader?.Split(' ')[0] ?? "原版"} 整合包";
                         var baseDirectory = ModpackPaths.BaseDirectory(instance.Minecraft, instance.BaseSha1, instance.UsesCachedBase);
                         var basePath = ModpackPaths.SafeTarget(gameRoot, $"{baseDirectory}/{instance.Minecraft}.json");
                         if (!Directory.Exists(ModpackPaths.SafeTarget(directory, "game"))
@@ -64,7 +66,7 @@ public sealed class VersionCatalog
                     }
                     versions.Add(new GameVersion(id, jsonPath, directory, kind, inheritsFrom, issue is null, issue)
                     { ModpackName = instance?.Name, ModpackMinecraft = instance?.Minecraft, ModpackVersion = instance?.PackVersion,
-                        ModpackLoader = instance?.Forge is { } forge ? $"Forge {forge}" : instance?.Fabric, RequiredJava = requiredJava });
+                        ModpackLoader = instance?.Fabric ?? loader, RequiredJava = requiredJava });
                 }
                 catch (InvalidDataException ex)
                 {

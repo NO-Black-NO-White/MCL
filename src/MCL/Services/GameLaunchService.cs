@@ -125,6 +125,8 @@ public sealed class GameLaunchService(LogService log) : IDisposable
         }
         using var baseDocument = baseMetadata;
         var required = MinecraftMetadata.RequiredJava(metadata);
+        if (pack is { Minecraft: "1.16.5", Forge: not null } && java.MajorVersion != 8)
+            throw new GameLaunchProblemException("Minecraft 1.16.5 的 Forge 需要 Java 8。", LaunchFix.Java, 8);
         if (java.MajorVersion < required) throw new GameLaunchProblemException($"游戏需要 Java {required}，当前使用的是 Java {java.MajorVersion}。", LaunchFix.Java, required);
         if (!File.Exists(versionJar)) throw new GameLaunchProblemException("缺少游戏主文件。", LaunchFix.Repair);
         var assetsDirectory = Path.Combine(gameDirectory, "assets");
@@ -134,10 +136,10 @@ public sealed class GameLaunchService(LogService log) : IDisposable
 
         var libraryRoot = Path.Combine(gameDirectory, "libraries");
         var classpath = new List<string>();
-        var forgeRoot = pack?.Forge is null ? null : ModpackPaths.SafeTarget(gameDirectory, $"versions/{version.Id}/.mcl-forge");
-        using var forge = forgeRoot is null ? null : LoadForgeProfile(forgeRoot, pack!);
+        var forgeRoot = pack?.Forge is null && pack?.NeoForge is null ? null : ModpackPaths.SafeTarget(gameDirectory, $"versions/{version.Id}/.mcl-forge");
+        using var forge = forgeRoot is null ? null : LoadForgeProfile(forgeRoot, pack!, mainClass);
         var forgeLibraryRoot = forgeRoot is null ? null : ModpackPaths.SafeTarget(forgeRoot, "libraries");
-        var forgeLibraries = new HashSet<string>(StringComparer.Ordinal);
+        var loaderLibraries = new HashSet<string>(StringComparer.Ordinal);
         if (forge is not null)
         {
             foreach (var library in forge.RootElement.GetProperty("libraries").EnumerateArray())
@@ -147,9 +149,9 @@ public sealed class GameLaunchService(LogService log) : IDisposable
                 var name = library.GetProperty("name").GetString()!;
                 var artifact = library.GetProperty("downloads").GetProperty("artifact");
                 var path = ModpackPaths.SafeTarget(forgeLibraryRoot!, artifact.GetProperty("path").GetString()!);
-                if (!File.Exists(path)) throw new FileNotFoundException($"缺少 Forge 依赖 {name}，请重新导入整合包。", path);
-                forgeLibraries.Add(LibraryIdentity(name));
-                classpath.Add(path);
+                if (!File.Exists(path)) throw new FileNotFoundException($"缺少加载器依赖 {name}，请重新导入整合包。", path);
+                loaderLibraries.Add(LibraryIdentity(name));
+                if (!classpath.Contains(path, StringComparer.OrdinalIgnoreCase)) classpath.Add(path);
             }
         }
         var fabricLibraries = appearance?.Fabric?.Libraries ?? pack?.Libraries;
@@ -163,7 +165,8 @@ public sealed class GameLaunchService(LogService log) : IDisposable
                 using var file = File.OpenRead(path);
                 if (file.Length is < 1 or > 64 * 1024 * 1024
                     || !Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(file)).Equals(library.Sha1, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Fabric 依赖损坏，请重新准备游戏文件。");
+                    throw new InvalidDataException("加载器依赖损坏，请重新准备游戏文件。");
+                if (pack?.Quilt is not null) loaderLibraries.Add(LibraryIdentity(library.Coordinate));
                 classpath.Add(path);
             }
         }
@@ -180,7 +183,7 @@ public sealed class GameLaunchService(LogService log) : IDisposable
                 string? artifactPath = null;
                 if (hasDownloads && downloads.TryGetProperty("artifact", out var artifact)) artifactPath = artifact.TryGetProperty("path", out var path) ? path.GetString() : MinecraftMetadata.MavenPath(name);
                 else if (!hasDownloads) artifactPath = MinecraftMetadata.MavenPath(name);
-                if (artifactPath is not null && !forgeLibraries.Contains(LibraryIdentity(name)))
+                if (artifactPath is not null && !loaderLibraries.Contains(LibraryIdentity(name)))
                 {
                     var fullPath = MinecraftMetadata.SafePath(libraryRoot, artifactPath);
                     if (!File.Exists(fullPath)) throw new GameLaunchProblemException($"缺少游戏依赖 {name}。", LaunchFix.Repair);
@@ -203,7 +206,7 @@ public sealed class GameLaunchService(LogService log) : IDisposable
             }
         }
         // Forge's installer supplies the patched client and client-extra in its own libraries.
-        if (forge is null) classpath.Add(versionJar);
+        if (forge is null || mainClass is ModpackPaths.ForgeModLauncher or ModpackPaths.ForgeBootstrap) classpath.Add(versionJar);
         nativeDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MCL", "natives", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(nativeDirectory);
         try
@@ -302,17 +305,22 @@ public sealed class GameLaunchService(LogService log) : IDisposable
         return info;
     }
 
-    private static JsonDocument LoadForgeProfile(string root, ModpackInstance pack)
+    private static JsonDocument LoadForgeProfile(string root, ModpackInstance pack, string? mainClass)
     {
-        var path = ModpackImportService.ForgeProfilePath(root, pack.Minecraft, pack.Forge!);
+        var loader = pack.NeoForge ?? pack.Forge!;
+        var path = ModpackImportService.ForgeProfilePath(root, pack.Minecraft, loader, pack.NeoForge is not null);
         using var file = File.OpenRead(path);
-        if (file.Length is < 1 or > 1024 * 1024) throw new InvalidDataException("Forge 配置大小无效，请重新导入。");
+        if (file.Length is < 1 or > 1024 * 1024) throw new InvalidDataException("加载器配置大小无效，请重新导入。");
         var bytes = new byte[(int)file.Length];
         file.ReadExactly(bytes);
         if (!Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).Equals(pack.ForgeProfileSha256, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Forge 配置已变化，请重新导入整合包。");
+            throw new InvalidDataException("加载器配置已变化，请重新导入整合包。");
         var profile = JsonDocument.Parse(bytes);
-        try { ModpackImportService.ValidateForgeProfile(profile.RootElement, pack.Minecraft, pack.Forge!); }
+        try
+        {
+            if (ModpackImportService.ValidateForgeProfile(profile.RootElement, pack.Minecraft, loader, pack.NeoForge is not null) != mainClass)
+                throw new InvalidDataException("加载器启动入口与实例配置不一致，请重新导入。");
+        }
         catch { profile.Dispose(); throw; }
         return profile;
     }

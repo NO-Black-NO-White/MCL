@@ -34,7 +34,7 @@ internal static class ModpackComparison
 
         var changes = new List<string>();
         var game = version.ModpackMinecraft ?? version.Id;
-        var loader = version.ModpackLoader is { } l && !l.StartsWith("Forge ", StringComparison.Ordinal) ? "Fabric " + l : version.ModpackLoader ?? version.Kind;
+        var loader = version.ModpackLoader is { } l ? ModpackLoader.Display(l) : "原版";
         if (game != pack.Preview.Minecraft) changes.Add($"游戏版本：本机 {game}，分享包 {pack.Preview.Minecraft}");
         if (loader != pack.Preview.LoaderText) changes.Add($"加载器：本机 {loader}，分享包 {pack.Preview.LoaderText}");
         Add("缺少", incoming.Keys.Except(installed.Keys, StringComparer.OrdinalIgnoreCase));

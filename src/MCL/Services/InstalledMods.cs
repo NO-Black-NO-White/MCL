@@ -16,7 +16,7 @@ internal sealed record InstalledMod(string JarName, string Name, string Version,
 
 internal static class InstalledMods
 {
-    internal static List<InstalledMod> Read(string runtime, bool forge, CancellationToken ct)
+    internal static List<InstalledMod> Read(string runtime, string loader, CancellationToken ct)
     {
         var folder = ModpackPaths.SafeTarget(runtime, "mods");
         var mods = new List<InstalledMod>();
@@ -30,7 +30,7 @@ internal static class InstalledMods
             ModpackPaths.SafeTarget(folder, file);
             var jar = enabled ? file : file[..^9];
             var metadata = default((string? Name, string? Version, string[]? Ids));
-            try { metadata = ReadMetadata(path, forge); }
+            try { metadata = ReadMetadata(path, loader); }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or TomlException)
             {
                 // Some packs contain plain libraries or unreadable descriptors. Keep the file manageable.
@@ -56,27 +56,43 @@ internal static class InstalledMods
         return next;
     }
 
-    internal static (string? Name, string? Version, string[]? Ids) ReadMetadata(string path, bool forge)
+    internal static (string? Name, string? Version, string[]? Ids) ReadMetadata(string path, string loader)
     {
         using var zip = ZipFile.OpenRead(path);
-        return forge ? ReadForge(zip) : ReadFabric(zip);
+        return loader switch
+        {
+            "neoforge" => ReadForge(zip, "META-INF/neoforge.mods.toml"),
+            "forge" => ReadForge(zip, "META-INF/mods.toml"),
+            "quilt" => ReadFabric(zip, quilt: true),
+            _ => ReadFabric(zip)
+        };
     }
 
-    private static (string?, string?, string[]?) ReadFabric(ZipArchive zip)
+    private static (string?, string?, string[]?) ReadFabric(ZipArchive zip, bool quilt = false)
     {
-        var json = ReadText(zip, "fabric.mod.json");
+        var quiltJson = quilt ? ReadText(zip, "quilt.mod.json") : null;
+        var json = quiltJson ?? ReadText(zip, "fabric.mod.json");
         if (json is null) return default;
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
+        if (quiltJson is not null)
+        {
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("quilt_loader", out var loader)
+                || loader.ValueKind != JsonValueKind.Object) return default;
+            root = loader;
+        }
         string? Field(string key) => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(key, out var item)
             && item.ValueKind == JsonValueKind.String ? item.GetString() : null;
         var id = Field("id");
-        return (Field("name") ?? id, Field("version"), string.IsNullOrWhiteSpace(id) ? [] : [id]);
+        var name = quiltJson is not null && root.TryGetProperty("metadata", out var metadata)
+            && metadata.ValueKind == JsonValueKind.Object && metadata.TryGetProperty("name", out var display)
+            && display.ValueKind == JsonValueKind.String ? display.GetString() : Field("name");
+        return (name ?? id, Field("version"), string.IsNullOrWhiteSpace(id) ? [] : [id]);
     }
 
-    private static (string?, string?, string[]?) ReadForge(ZipArchive zip)
+    private static (string?, string?, string[]?) ReadForge(ZipArchive zip, string descriptor)
     {
-        var text = ReadText(zip, "META-INF/mods.toml");
+        var text = ReadText(zip, descriptor) ?? (descriptor == "META-INF/neoforge.mods.toml" ? ReadText(zip, "META-INF/mods.toml") : null);
         if (text is null || !Toml.TryToModel<TomlTable>(text, out var model, out _)
             || !model.TryGetValue("mods", out var mods) || mods is not TomlTableArray { Count: > 0 } entries) return default;
         var first = entries[0];

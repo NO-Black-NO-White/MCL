@@ -16,6 +16,10 @@ internal sealed record ModrinthTarget(string Minecraft, string Loader)
             return null;
         if (loader.StartsWith("Forge ", StringComparison.Ordinal))
             return ModpackPaths.IsForgeVersion(minecraft, loader[6..]) ? new(minecraft, "forge") : null;
+        if (loader.StartsWith("NeoForge ", StringComparison.Ordinal))
+            return ModpackPaths.IsNeoForgeVersion(minecraft, loader[9..]) ? new(minecraft, "neoforge") : null;
+        if (loader.StartsWith("Quilt ", StringComparison.Ordinal))
+            return ModpackPaths.IsExtendedLoaderVersion(loader[6..]) ? new(minecraft, "quilt") : null;
         return ModpackPaths.IsLoaderVersion(loader) ? new(minecraft, "fabric") : null;
     }
 

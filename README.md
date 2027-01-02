@@ -30,11 +30,11 @@ MCL 是非官方项目，未获 Mojang 或 Microsoft 批准，也与两者无关
 
 选择侧栏“导入整合包”。把 Modrinth 的 `.mrpack` 或 CurseForge 客户端 ZIP 拖入页面，也可以点击“选择整合包文件”。核对包名、Minecraft 版本、加载器和安装位置后，点击“安装整合包”。清单里标为可选的客户端文件可以勾选一并安装。
 
-Modrinth 与 CurseForge 客户端整合包均支持原版、Fabric 和 Minecraft 1.20.1 的 Forge 47.x，Forge 安装需要 64 位 Java 17 或更高版本。CurseForge ZIP 优先通过 Curse.Tools 查询文件并下载，失败时尝试 [MCIM](https://www.mcimirror.top/guide/platform/curseforge)，再通过 [Modrinth](https://docs.modrinth.com/api/operations/versionsfromhashes/) 匹配内容相同的文件。安装会校验文件大小和 SHA-1，无需配置 CurseForge API 密钥。如果都无法下载，可以从整合包作者或 CurseForge 取得对应版本的文件，放进同一个文件夹，然后在导入页点「选择补充文件夹」并重试。也可以选择已安装整合包的游戏目录，MCL 会在它的 `mods`、`resourcepacks` 和 `shaderpacks` 内查找对应文件。
+Modrinth 与 CurseForge 客户端整合包均支持原版、Fabric、Quilt、Forge 和 NeoForge。Forge 支持 Minecraft 1.16.5（36.x）和 1.18 起的现代安装器。NeoForge 支持从 Minecraft 1.20.2 开始的独立 NeoForge 安装器。Forge 和 NeoForge 安装时优先选用 Minecraft 所需版本的 64 位 Java。CurseForge ZIP 优先通过 Curse.Tools 查询文件并下载，失败时尝试 [MCIM](https://www.mcimirror.top/guide/platform/curseforge)，再通过 [Modrinth](https://docs.modrinth.com/api/operations/versionsfromhashes/) 匹配内容相同的文件。安装会校验文件大小和 SHA-1，无需配置 CurseForge API 密钥。如果都无法下载，可以从整合包作者或 CurseForge 取得对应版本的文件，放进同一个文件夹，然后在导入页点「选择补充文件夹」并重试。也可以选择已安装整合包的游戏目录，MCL 会在它的 `mods`、`resourcepacks` 和 `shaderpacks` 内查找对应文件。
 
 MCL 会安装或复用校验通过的原版文件，按清单安装所需的加载器，下载并核对模组文件，然后应用客户端配置。安装完成后，整合包会加入“游戏版本”并成为当前选择，回首页即可启动。`versions/pack-…/game` 保存该整合包的模组、配置和存档。如果已有同名版本的配置与官方不同，MCL 会保留该版本，并缓存一份整合包使用的官方版本文件。如果整合包使用版本列表中的基础版本，MCL 会阻止误删该基础版本。
 
-整合包所需的 Minecraft 版本须能通过当前原版安装器安装。遇到 NeoForge、Quilt 或其他暂未支持的组合时，MCL 会显示具体原因。取消或失败时，已经完成的基础游戏文件可复用，整合包实例在全部安装成功后才出现。
+整合包所需的 Minecraft 版本须能通过当前原版安装器安装。遇到暂未支持的游戏和加载器组合时，MCL 会显示具体原因。取消或失败时，已经完成的基础游戏文件可复用，整合包实例在全部安装成功后才出现。
 
 ## 已有游戏与本地档案
 
@@ -99,7 +99,7 @@ IPv6 回环验证使用 `dotnet run --project tests/MultiplayerValidation/Multip
 
 ## 在线下载模组
 
-打开「游戏版本 → 管理模组」，启动器会切换到当前实例的模组页。选择「在线下载」，可在 MCL 导入的 Fabric 或 Minecraft 1.20.1 Forge 整合包内搜索 Modrinth。搜索和版本选择按当前实例筛选。先点击「检查安装清单」，核对必需前置、可沿用的已安装文件和冲突，再点击「安装」。启动器先下载并校验整批 JAR，再写入当前实例。离开模组页会取消未完成的安装，原有文件会保留。游戏或联机进行中可以浏览。
+打开「游戏版本 → 管理模组」，启动器会切换到当前实例的模组页。选择「在线下载」，可在 MCL 导入的 Fabric、Quilt、Forge 和 NeoForge 整合包内搜索 Modrinth。搜索和版本选择按当前实例筛选。先点击「检查安装清单」，核对必需前置、可沿用的已安装文件和冲突，再点击「安装」。启动器先下载并校验整批 JAR，再写入当前实例。离开模组页会取消未完成的安装，原有文件会保留。游戏或联机进行中可以浏览。
 
 ## 游戏崩溃分析
 

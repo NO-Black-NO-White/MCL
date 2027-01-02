@@ -32,6 +32,20 @@ if (args is ["--forge-live", var forgeGame, var forgeJava])
     return;
 }
 
+if (args is ["--loader-java", var javaRoot, var javaMajor])
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+    var java = await new JavaRuntimeInstaller(javaRoot, new JavaDiscovery()).InstallAsync(int.Parse(javaMajor), null, timeout.Token);
+    Console.WriteLine(java.Path);
+    return;
+}
+
+if (args is ["--loader-live", var loaderGame, var loaderJava, var minecraftVersion, var dependency, var liveLoaderVersion])
+{
+    await TestLoaderLiveAsync(loaderGame, loaderJava, minecraftVersion, dependency, liveLoaderVersion);
+    return;
+}
+
 if (args is ["--forge-launch", var existingForgeGame, var installedJava])
 {
     using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
@@ -200,8 +214,26 @@ var old = await ModpackImportService.PreviewAsync(path);
 WritePack(path, "forge", []);
 await Reject<IOException>(() => importer.InstallAsync(old, game, false), "Changing the archive after preview requires a fresh selection");
 await Reject<NotSupportedException>(() => ModpackImportService.PreviewAsync(path), "Unsupported Forge version in Modrinth manifest is rejected clearly");
-WritePack(path, "neoforge", []);
-await Reject<NotSupportedException>(() => ModpackImportService.PreviewAsync(path), "NeoForge is identified and rejected clearly");
+foreach (var (key, manifestId, gameVersion, loaderVersion, label, modrinth) in new[]
+{
+    ("forge", "forge-", "1.19.2", "43.4.0", "Forge", "forge"),
+    ("neoforge", "neoforge-", "1.21.1", "21.1.209", "NeoForge", "neoforge"),
+    ("quilt-loader", "quilt-", "1.20.1", "0.28.1-beta.1", "Quilt", "quilt")
+})
+{
+    WritePack(path, key, [], loaderVersion: loaderVersion, minecraft: gameVersion);
+    var loaderPreview = await ModpackImportService.PreviewAsync(path);
+    WriteCurseForge(cursePath, "overrides/config/sample.txt", loader: manifestId + loaderVersion, minecraft: gameVersion);
+    var curseLoader = await ModpackImportService.PreviewAsync(cursePath);
+    Check(loaderPreview.LoaderText == $"{label} {loaderVersion}" && curseLoader.LoaderText == loaderPreview.LoaderText,
+        $"{label}: Modrinth and CurseForge previews agree on the exact loader");
+    var gameVersionInfo = new GameVersion("pack-qa", "", "", "", null, true, null)
+        { ModpackLoader = loaderPreview.LoaderText, ModpackName = "QA Pack", ModpackMinecraft = gameVersion };
+    Check(ModrinthTarget.For(gameVersionInfo) == new ModrinthTarget(gameVersion, modrinth),
+        $"{label}: online mods use the instance's exact game version and loader");
+}
+WritePack(path, "neoforge", [], loaderVersion: "21.1.209", minecraft: "1.21.4");
+await Reject<NotSupportedException>(() => ModpackImportService.PreviewAsync(path), "NeoForge for a different Minecraft version is rejected");
 WritePack(path, "forge", [Mod("mods/cf-only.jar", "https://mediafilez.forgecdn.net/files/0/34/fixture.jar", FixtureServer.ModBytes)], loaderVersion: "47.4.29");
 var modrinthForge = await ModpackImportService.PreviewAsync(path);
 Check(modrinthForge is { CurseForge: false, Minecraft: "1.20.1", Forge: "47.4.29", Fabric: null, RequiredFiles: 1 },
@@ -341,6 +373,21 @@ static async Task TestForgeLiveAsync(string isolatedGame, string javaPath)
     await LaunchForgeAsync(isolatedGame, javaPath, version, timeout.Token);
 }
 
+static async Task TestLoaderLiveAsync(string isolatedGame, string javaPath, string minecraft, string dependency, string loader)
+{
+    Directory.CreateDirectory(isolatedGame);
+    var path = Path.Combine(isolatedGame, "loader-test.mrpack");
+    WritePack(path, dependency, [], loaderVersion: loader, minecraft: minecraft);
+    using var downloads = new MinecraftDownloadService();
+    using var installer = new ModpackImportService(downloads);
+    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(12));
+    var preview = await ModpackImportService.PreviewAsync(path);
+    var result = await installer.InstallAsync(preview, isolatedGame, false, new ProgressPrinter(), timeout.Token, javaPath);
+    var version = (await new VersionCatalog().ScanAsync(isolatedGame)).Single(item => item.Id == result.InstanceId);
+    Check(version.IsValid && version.ModpackLoader == preview.LoaderText, "Installed loader matches the version list");
+    await LaunchForgeAsync(isolatedGame, javaPath, version, timeout.Token);
+}
+
 static async Task LaunchForgeAsync(string isolatedGame, string javaPath, GameVersion version, CancellationToken ct)
 {
     var java = await new JavaDiscovery().InspectAsync(javaPath, ct) ?? throw new Exception("Missing Java");
@@ -350,7 +397,8 @@ static async Task LaunchForgeAsync(string isolatedGame, string javaPath, GameVer
     log.EntryAdded += entry =>
     {
         if (entry.Message.Contains("textures/atlas", StringComparison.Ordinal)) startup.TrySetResult();
-        if (entry.Message.Contains("Exception", StringComparison.Ordinal) || entry.Message.Contains("ModLauncher", StringComparison.Ordinal))
+        if (entry.Message.Contains("Exception", StringComparison.Ordinal) || entry.Message.Contains("ModLauncher", StringComparison.Ordinal)
+            || entry.Message.Contains("Loading Minecraft", StringComparison.Ordinal) || entry.Message.Contains("Error", StringComparison.Ordinal))
             Console.WriteLine(entry.Message);
     };
     await launcher.LaunchAsync(new LauncherSettings { GameDirectory = isolatedGame, PlayerName = "MclForgeTest", MemoryMb = 2048 },
@@ -358,13 +406,13 @@ static async Task LaunchForgeAsync(string isolatedGame, string javaPath, GameVer
     try
     {
         for (var attempt = 0; attempt < 160 && launcher.IsRunning && !startup.Task.IsCompleted; attempt++) await Task.Delay(500, ct);
-        Check(startup.Task.IsCompletedSuccessfully, "Minecraft reached texture initialization through Forge");
-        Console.WriteLine("FORGE_LIVE_OK");
+        Check(startup.Task.IsCompletedSuccessfully, "Minecraft reached texture initialization through the selected loader");
+        Console.WriteLine($"LOADER_LIVE_OK {version.ModpackMinecraft} {version.ModpackLoader}");
     }
     finally { if (launcher.IsRunning) launcher.Stop(); }
 }
 
-static void WriteCurseForge(string path, string overridePath, object[]? files = null, string loader = "forge-47.3.22")
+static void WriteCurseForge(string path, string overridePath, object[]? files = null, string loader = "forge-47.3.22", string minecraft = "1.20.1")
 {
     using var output = File.Create(path);
     using var zip = new ZipArchive(output, ZipArchiveMode.Create);
@@ -372,7 +420,7 @@ static void WriteCurseForge(string path, string overridePath, object[]? files = 
         writer.Write(JsonSerializer.Serialize(new
         {
             manifestType = "minecraftModpack", manifestVersion = 1, name = "QA Forge Pack", version = "",
-            minecraft = new { version = "1.20.1", modLoaders = new[] { new { id = loader, primary = true } } },
+            minecraft = new { version = minecraft, modLoaders = new[] { new { id = loader, primary = true } } },
             overrides = "overrides", files = files ?? []
         }));
     using var configuration = new StreamWriter(zip.CreateEntry(overridePath).Open());
@@ -428,11 +476,11 @@ static async Task TestLiveAsync(string isolatedGame, string javaPath)
     finally { if (launcher.IsRunning) launcher.Stop(); }
 }
 
-static void WritePack(string path, string? loader, object[] mods, IDictionary<string, string>? overrides = null, string loaderVersion = "0.16.14")
+static void WritePack(string path, string? loader, object[] mods, IDictionary<string, string>? overrides = null, string loaderVersion = "0.16.14", string minecraft = "1.20.1")
 {
     using var output = File.Create(path);
     using var zip = new ZipArchive(output, ZipArchiveMode.Create);
-    var dependencies = new Dictionary<string, string> { ["minecraft"] = "1.20.1" };
+    var dependencies = new Dictionary<string, string> { ["minecraft"] = minecraft };
     if (loader is not null) dependencies[loader] = loaderVersion;
     void Add(string name, string text)
     {

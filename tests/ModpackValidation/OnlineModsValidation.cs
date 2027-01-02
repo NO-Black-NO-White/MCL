@@ -74,7 +74,7 @@ internal static class OnlineModsValidation
         var forgePlan = await new ModrinthPlanner(client, forgeTarget, forgeRuntime).PlanAsync(forgeVersion, default);
         Require(forgeVersion.Id == "rootForge" && forgePlan.Conflicts.Count == 0, "Forge selects its own compatible file.");
         await ModInstallTransaction.InstallAsync(client, forgeRuntime, forgePlan, () => true, null, default);
-        Require(InstalledMods.Read(forgeRuntime, true, default).Single().ModIds.SequenceEqual(new[] { "main_mod" }),
+        Require(InstalledMods.Read(forgeRuntime, "forge", default).Single().ModIds.SequenceEqual(new[] { "main_mod" }),
             "An online Forge JAR is verified and committed only to its Forge instance.");
         Console.WriteLine("PASS Modrinth exact filtering, recursive dependencies, reuse, declared conflicts, duplicate IDs and recoverable installs");
     }

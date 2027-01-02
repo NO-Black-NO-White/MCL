@@ -183,7 +183,7 @@ internal sealed class ModrinthPlanner(ModrinthClient client, ModrinthTarget targ
     internal static async Task<List<LocalMod>> ScanAsync(string runtime, ModrinthTarget target, CancellationToken ct)
     {
         var folder = ModpackPaths.SafeTarget(runtime, "mods");
-        var mods = InstalledMods.Read(runtime, target.Loader == "forge", ct);
+        var mods = InstalledMods.Read(runtime, target.Loader, ct);
         var result = new List<LocalMod>(mods.Count);
         foreach (var mod in mods)
         {

@@ -53,7 +53,7 @@ internal static class ModInstallTransaction
             {
                 ct.ThrowIfCancellationRequested();
                 var name = entry.File.FileName;
-                var ids = InstalledMods.ReadMetadata(ModPath(files, name), plan.Target.Loader == "forge").Ids;
+                var ids = InstalledMods.ReadMetadata(ModPath(files, name), plan.Target.Loader).Ids;
                 if (ids is null || ids.Length == 0) throw new InvalidDataException($"{name} 缺少适用于当前加载器的模组标识。");
                 foreach (var id in ids)
                     if (!enabledIds.Add(id)) throw new IOException($"模组 ID {id} 重复（{name}）。请处理已启用的冲突模组，再重新检查安装清单。");

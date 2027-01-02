@@ -41,6 +41,8 @@ internal static class LocalContentArchive
             string[] loaders = version.ModpackLoader switch
             {
                 { } loader when loader.StartsWith("Forge ", StringComparison.Ordinal) => ["forge-" + loader[6..]],
+                { } loader when loader.StartsWith("NeoForge ", StringComparison.Ordinal) => ["neoforge-" + loader[9..]],
+                { } loader when loader.StartsWith("Quilt ", StringComparison.Ordinal) => ["quilt-" + loader[6..]],
                 { } fabric => ["fabric-" + fabric],
                 _ => []
             };

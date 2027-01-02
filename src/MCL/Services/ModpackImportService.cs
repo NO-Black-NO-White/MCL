@@ -11,6 +11,7 @@ namespace MCL.Services;
 public sealed partial class ModpackImportService : IDisposable
 {
     private static readonly Uri FabricMaven = new("https://maven.fabricmc.net/");
+    private static readonly Uri QuiltMaven = new("https://maven.quiltmc.org/repository/release/");
     private readonly MinecraftDownloadService _minecraft;
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
@@ -71,10 +72,14 @@ public sealed partial class ModpackImportService : IDisposable
             var version = versions.FirstOrDefault(v => v.Id == pack.Preview.Minecraft)
                 ?? throw new NotSupportedException("这个整合包需要的 Minecraft 版本不在当前可安装的官方正式版清单中。");
             var baseInfo = await _minecraft.InstallModpackBaseAsync(version, root, progress, ct).ConfigureAwait(false);
-            var fabric = await InstallFabricAsync(pack.Preview.Minecraft, pack.Preview.Fabric, staging, progress, ct).ConfigureAwait(false);
+            var profile = await InstallKnotAsync(version.Id, pack.Preview.Quilt ?? pack.Preview.Fabric, pack.Preview.Quilt is not null,
+                staging, progress, ct).ConfigureAwait(false);
             var forge = pack.Preview.Forge;
-            var forgeHash = forge is null ? null : await InstallForgeAsync(version.Id, forge,
-                ModpackPaths.BaseDirectory(version.Id, version.MetadataSha1, baseInfo.UsesCachedBase), root, staging, javaPath, progress, ct).ConfigureAwait(false);
+            var neoForge = pack.Preview.NeoForge;
+            var installerVersion = neoForge ?? forge;
+            var installedLoader = installerVersion is null ? null : await InstallForgeAsync(version.Id, installerVersion, neoForge is not null,
+                baseInfo.RequiredJava, ModpackPaths.BaseDirectory(version.Id, version.MetadataSha1, baseInfo.UsesCachedBase),
+                root, staging, javaPath, progress, ct).ConfigureAwait(false);
             await DownloadPackFilesAsync(plan, game, progress, ct).ConfigureAwait(false);
 
             Report(progress, "写入整合包配置", "正在应用配置、资源包和存档");
@@ -91,9 +96,9 @@ public sealed partial class ModpackImportService : IDisposable
             var id = CreateId(pack.Preview.Name, stagingName[..8]);
             var destination = ModpackPaths.SafeTarget(root, $"versions/{id}");
             var settings = new ModpackInstance(1, pack.Preview.Name, pack.Preview.Version, version.Id, version.MetadataSha1,
-                pack.Preview.Fabric, fabric.Libraries, fabric.Jvm, baseInfo.UsesCachedBase, forge, forgeHash);
+                pack.Preview.Fabric, profile.Libraries, profile.Jvm, baseInfo.UsesCachedBase, forge, installedLoader?.Sha256, neoForge, pack.Preview.Quilt);
             var inheritsFrom = settings.UsesCachedBase ? null : version.Id;
-            var mainClass = forge is null ? fabric.MainClass : ModpackPaths.ForgeMain;
+            var mainClass = installedLoader?.MainClass ?? profile.MainClass;
             ModpackPaths.CheckInstance(id, inheritsFrom, mainClass, settings);
             var metadata = JsonSerializer.Serialize(new
             {
@@ -121,56 +126,65 @@ public sealed partial class ModpackImportService : IDisposable
         }
     }
 
-    internal async Task<FabricProfile> InstallFabricAsync(string minecraft, string? loader,
+    internal Task<FabricProfile> InstallFabricAsync(string minecraft, string? loader,
+        string staging, IProgress<InstallProgress>? progress, CancellationToken ct) =>
+        InstallKnotAsync(minecraft, loader, false, staging, progress, ct);
+
+    private async Task<FabricProfile> InstallKnotAsync(string minecraft, string? loader, bool quilt,
         string staging, IProgress<InstallProgress>? progress, CancellationToken ct)
     {
         if (loader is null) return new(ModpackPaths.VanillaMain, [], []);
-        if (!ModpackPaths.IsGameVersion(minecraft) || !ModpackPaths.IsLoaderVersion(loader))
-            throw new InvalidDataException("Fabric 所需的版本编号无效。");
-        Report(progress, "安装 Fabric", $"正在准备 Fabric Loader {loader}");
-        var uri = new Uri($"https://meta.fabricmc.net/v2/versions/loader/{minecraft}/{loader}/profile/json");
-        using var response = await GetSmallAsync(uri, 512 * 1024, ct).ConfigureAwait(false);
+        var name = quilt ? "Quilt" : "Fabric";
+        var slug = quilt ? "quilt" : "fabric";
+        var validVersion = quilt ? ModpackPaths.IsExtendedLoaderVersion(loader) : ModpackPaths.IsLoaderVersion(loader);
+        Func<Uri, bool> allowed = quilt ? QuiltUri : FabricUri;
+        if (!ModpackPaths.IsGameVersion(minecraft) || !validVersion)
+            throw new InvalidDataException($"{name} 所需的版本编号无效。");
+        Report(progress, $"安装 {name}", $"正在准备 {name} Loader {loader}");
+        var meta = quilt ? "https://meta.quiltmc.org/v3" : "https://meta.fabricmc.net/v2";
+        var uri = new Uri($"{meta}/versions/loader/{minecraft}/{loader}/profile/json");
+        using var response = await GetSmallAsync(uri, 512 * 1024, ct, allowed).ConfigureAwait(false);
         using var document = JsonDocument.Parse(response);
         var metadata = document.RootElement;
         var main = metadata.GetProperty("mainClass").GetString();
         if (metadata.GetProperty("inheritsFrom").GetString() != minecraft
-            || metadata.GetProperty("id").GetString() != $"fabric-loader-{loader}-{minecraft}"
-            || main is not (ModpackPaths.FabricMain or ModpackPaths.LegacyFabricMain))
-            throw new InvalidDataException("Fabric 官方返回的版本信息与整合包不一致。");
+            || metadata.GetProperty("id").GetString() != $"{slug}-loader-{loader}-{minecraft}"
+            || (quilt ? main != ModpackPaths.QuiltMain : main is not (ModpackPaths.FabricMain or ModpackPaths.LegacyFabricMain)))
+            throw new InvalidDataException($"{name} 官方返回的版本信息与整合包不一致。");
         var arguments = metadata.GetProperty("arguments");
         var jvm = arguments.GetProperty("jvm").EnumerateArray().Select(element => element.GetString() ?? "").ToArray();
         if (jvm.Length > 3 || jvm.Any(argument => !ModpackPaths.IsAllowedJvmArgument(argument)) || arguments.GetProperty("game").GetArrayLength() != 0)
-            throw new NotSupportedException("此 Fabric 版本需要 MCL 尚未支持的启动参数。");
+            throw new NotSupportedException($"此 {name} 版本需要 MCL 尚未支持的启动参数。");
         var libraries = new List<FabricLibrary>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var list = metadata.GetProperty("libraries");
-        if (list.GetArrayLength() is < 1 or > 64) throw new InvalidDataException("Fabric 依赖清单无效。");
+        if (list.GetArrayLength() is < 1 or > 64) throw new InvalidDataException($"{name} 依赖清单无效。");
         foreach (var library in list.EnumerateArray())
         {
             ct.ThrowIfCancellationRequested();
             var coordinate = library.GetProperty("name").GetString() ?? "";
             var relative = ModpackPaths.LibraryPath(coordinate);
             if (!seen.Add(relative) || !Uri.TryCreate(library.GetProperty("url").GetString(), UriKind.Absolute, out var repository)
-                || repository != FabricMaven)
-                throw new InvalidDataException("Fabric 依赖清单包含不受支持的仓库或重复依赖。");
-            var jar = new Uri(FabricMaven, relative);
+                || (repository != FabricMaven && (!quilt || repository != QuiltMaven)))
+                throw new InvalidDataException($"{name} 依赖清单包含不受支持的仓库或重复依赖。");
+            var jar = new Uri(repository, relative);
             var sha = library.TryGetProperty("sha1", out var digest) ? digest.GetString() : null;
             if (sha is null)
             {
-                using var checksum = await GetSmallAsync(new Uri(jar.AbsoluteUri + ".sha1"), 256, ct).ConfigureAwait(false);
+                using var checksum = await GetSmallAsync(new Uri(jar.AbsoluteUri + ".sha1"), 256, ct, allowed).ConfigureAwait(false);
                 sha = System.Text.Encoding.ASCII.GetString(checksum.ToArray()).Trim();
             }
             var sha512 = library.TryGetProperty("sha512", out var highDigest) ? highDigest.GetString() : null;
             var size = library.TryGetProperty("size", out var length) ? length.GetInt64() : (long?)null;
             if (!ModpackPaths.IsHex(sha, 40) || (sha512 is not null && !ModpackPaths.IsHex(sha512, 128)) || size is < 1 or > 64 * 1024 * 1024)
-                throw new InvalidDataException("Fabric 依赖校验信息无效。");
+                throw new InvalidDataException($"{name} 依赖校验信息无效。");
             var target = ModpackPaths.SafeTarget(staging, ".mcl-libraries/" + relative);
             if (!File.Exists(target) || !await VerifiedDownloader.IsValidAsync(target, sha!, size ?? new FileInfo(target).Length, ct).ConfigureAwait(false))
-                await DownloadAsync([jar], target, size, 64 * 1024 * 1024, sha!, sha512, FabricUri, ct, overwrite: true).ConfigureAwait(false);
+                await DownloadAsync([jar], target, size, 64 * 1024 * 1024, sha!, sha512, allowed, ct, overwrite: true).ConfigureAwait(false);
             libraries.Add(new(coordinate, sha!));
         }
-        if (!libraries.Any(l => l.Coordinate == $"net.fabricmc:fabric-loader:{loader}"))
-            throw new InvalidDataException("Fabric 依赖中没有整合包要求的加载器文件。");
+        if (!libraries.Any(l => l.Coordinate == $"{(quilt ? "org.quiltmc" : "net.fabricmc")}:{slug}-loader:{loader}"))
+            throw new InvalidDataException($"{name} 依赖中没有整合包要求的加载器文件。");
         return new(main, libraries.ToArray(), jvm);
     }
 
@@ -270,23 +284,34 @@ public sealed partial class ModpackImportService : IDisposable
 
     private async Task<MemoryStream> GetSmallAsync(Uri uri, int maxBytes, CancellationToken ct, Func<Uri, bool>? allowed = null)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(45));
-        using var response = await RequestAsync(uri, allowed ?? FabricUri, timeout.Token).ConfigureAwait(false);
-        await using var input = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
-        var buffer = new MemoryStream();
-        try
+        for (var attempt = 0; ; attempt++)
         {
-            await CopyAsync(input, buffer, maxBytes, null, null, null, timeout.Token).ConfigureAwait(false);
-            buffer.Position = 0;
-            return buffer;
-        }
-        catch
-        {
-            buffer.Dispose();
-            throw;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(45));
+            var buffer = new MemoryStream();
+            try
+            {
+                using var response = await RequestAsync(uri, allowed ?? FabricUri, timeout.Token).ConfigureAwait(false);
+                await using var input = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+                await CopyAsync(input, buffer, maxBytes, null, null, null, timeout.Token).ConfigureAwait(false);
+                buffer.Position = 0;
+                return buffer;
+            }
+            catch (Exception ex) when (attempt < 2 && !ct.IsCancellationRequested && IsTransientMetadataFailure(ex))
+            {
+                buffer.Dispose();
+                await Task.Delay(TimeSpan.FromMilliseconds(300 * (attempt + 1)), ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                buffer.Dispose();
+                throw;
+            }
         }
     }
+
+    private static bool IsTransientMetadataFailure(Exception ex) => ex is IOException or OperationCanceledException
+        || ex is HttpRequestException http && (http.StatusCode is null or HttpStatusCode.TooManyRequests || (int?)http.StatusCode >= 500);
 
     private async Task<HttpResponseMessage> RequestAsync(Uri uri, Func<Uri, bool> allowed, CancellationToken ct)
     {
@@ -347,6 +372,10 @@ public sealed partial class ModpackImportService : IDisposable
 
     private static bool FabricUri(Uri uri) => uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0
         && uri.Fragment.Length == 0 && uri.Host is "meta.fabricmc.net" or "maven.fabricmc.net";
+
+    private static bool QuiltUri(Uri uri) => FabricUri(uri) || (uri.Scheme == "https" && uri.IsDefaultPort
+        && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0
+        && (uri.Host == "meta.quiltmc.org" || QuiltMaven.IsBaseOf(uri)));
 
     private static string CreateId(string name, string suffix)
     {

@@ -70,7 +70,7 @@ internal sealed class ModpackArchive
         var dependencies = root.GetProperty("dependencies");
         var minecraft = dependencies.GetProperty("minecraft").GetString();
         if (!ModpackPaths.IsGameVersion(minecraft)) throw new NotSupportedException("当前可导入 Minecraft 1.13 及以后的正式版整合包。");
-        string? fabric = null, forge = null;
+        string? fabric = null, forge = null, neoForge = null, quilt = null;
         var dependencyNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in dependencies.EnumerateObject())
         {
@@ -85,12 +85,16 @@ internal sealed class ModpackArchive
             {
                 forge = entry.Value.GetString();
                 if (!ModpackPaths.IsForgeVersion(minecraft, forge))
-                    throw new NotSupportedException($"当前不支持 Minecraft {minecraft} 的 Forge {forge}，目前 Forge 仅支持 1.20.1（47.x）。");
+                    throw new NotSupportedException($"当前不支持 Minecraft {minecraft} 的 Forge {forge}。");
             }
+            else if (entry.Name == "neoforge" && ModpackPaths.IsNeoForgeVersion(minecraft, entry.Value.GetString()))
+                neoForge = entry.Value.GetString();
+            else if (entry.Name == "quilt-loader" && ModpackPaths.IsExtendedLoaderVersion(entry.Value.GetString()))
+                quilt = entry.Value.GetString();
             else
-                throw new NotSupportedException($"此包需要 {DisplayDependency(entry.Name)}，当前支持原版、Fabric 和 1.20.1 的 Forge 47.x 整合包。");
+                throw new NotSupportedException($"当前不支持 Minecraft {minecraft} 与加载器 {entry.Name} {entry.Value} 的组合。");
         }
-        if (fabric is not null && forge is not null)
+        if (new[] { fabric, forge, neoForge, quilt }.Count(version => version is not null) > 1)
             throw new NotSupportedException("当前只支持声明一种加载器的整合包。");
         var items = root.GetProperty("files");
         if (items.GetArrayLength() > 20000) throw new InvalidDataException("整合包要求下载的文件过多。");
@@ -124,7 +128,7 @@ internal sealed class ModpackArchive
         var overrides = ReadOverrides(zip, prefix, "overrides/", true, downloadBytes, cancellation);
         CheckPaths(files.Select(file => file.Path), overrides);
         var preview = new ModpackPreview(path, hash, name, version, minecraft!, fabric,
-            files.Count(f => !f.Optional), files.Count(f => f.Optional), downloadBytes, forge);
+            files.Count(f => !f.Optional), files.Count(f => f.Optional), downloadBytes, forge, NeoForge: neoForge, Quilt: quilt);
         return new(preview, files.ToArray(), overrides);
     }
 
@@ -142,14 +146,16 @@ internal sealed class ModpackArchive
         var minecraft = game.GetProperty("version").GetString();
         if (!ModpackPaths.IsGameVersion(minecraft)) throw new NotSupportedException("此 CurseForge 整合包的 Minecraft 版本暂不支持。");
         var loaders = game.GetProperty("modLoaders").EnumerateArray().ToArray();
-        string? fabric = null, forge = null;
+        string? fabric = null, forge = null, neoForge = null, quilt = null;
         if (loaders.Length > 1) throw new NotSupportedException("当前只支持声明一种加载器的 CurseForge 整合包。");
         if (loaders is [var loader])
         {
             var id = loader.GetProperty("id").GetString() ?? "";
             if (id.StartsWith("fabric-", StringComparison.Ordinal) && ModpackPaths.IsLoaderVersion(id[7..])) fabric = id[7..];
             else if (id.StartsWith("forge-", StringComparison.Ordinal) && ModpackPaths.IsForgeVersion(minecraft, id[6..])) forge = id[6..];
-            else throw new NotSupportedException($"当前不支持此整合包要求的加载器（{id}）。");
+            else if (id.StartsWith("neoforge-", StringComparison.Ordinal) && ModpackPaths.IsNeoForgeVersion(minecraft, id[9..])) neoForge = id[9..];
+            else if (id.StartsWith("quilt-", StringComparison.Ordinal) && ModpackPaths.IsExtendedLoaderVersion(id[6..])) quilt = id[6..];
+            else throw new NotSupportedException($"当前不支持 Minecraft {minecraft} 与加载器 {id} 的组合。");
         }
         var name = Label(root, "name");
         var version = root.TryGetProperty("version", out var value) ? value.GetString()?.Trim() : null;
@@ -173,7 +179,7 @@ internal sealed class ModpackArchive
         var overrides = ReadOverrides(zip, index.FullName[..^"manifest.json".Length], folder + '/', false, 0, ct);
         CheckPaths([], overrides);
         return new(new(path, hash, name, version, minecraft!, fabric, shared ? overrides.Length : files.Count(f => !f.Optional),
-            files.Count(f => f.Optional), 0, forge, true, shared), [], overrides, files.ToArray());
+            files.Count(f => f.Optional), 0, forge, true, shared, neoForge, quilt), [], overrides, files.ToArray());
     }
 
     private static PackOverride[] ReadOverrides(ZipArchive zip, string prefix, string folder, bool hasClientLayer,
@@ -237,11 +243,6 @@ internal sealed class ModpackArchive
             throw new InvalidDataException("整合包清单的名称或版本号无效。");
         return value;
     }
-
-    private static string DisplayDependency(string key) => key switch
-    {
-        "forge" => "Forge", "neoforge" => "NeoForge", "quilt-loader" => "Quilt", _ => "暂未支持的加载器"
-    };
 
     private static bool IsIndex(string path, string name) => path == name
         || (path.EndsWith("/" + name, StringComparison.Ordinal) && path.Count(c => c == '/') == 1);
